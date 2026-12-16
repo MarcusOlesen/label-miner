@@ -101,19 +101,16 @@ def run(name, choices):
 
 
 def test_a_label_in_review_gets_its_remembered_product_first():
-    """A label whose name doesn't match the shop (German): the product
-    picked last time comes first - and the label still goes to review."""
-    lissabon_url = "https://moebelkompagniet.dk/products/lissabon-2-personers-sofa"
-    picked = Candidate(
-        "Lissabon 2 personers sofa Rebel Mørkebrun",
-        id=48466917327185,
-        url=f"{lissabon_url}?variant=48466917327185",
-    )
+    """A label whose number and name don't match: the product picked last
+    time comes first - and the label still goes to review."""
+    label_name = "Manhattan chaiselong sofa, venstrevendt Sneak Grå/Beige"
+    picked = run("24-9/IMG_0302.HEIC", {}).candidates[1]
+    assert picked.name.startswith("Vetro")
     choices = {}
-    remember_choice(choices, "100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige", picked)
-    record = run("24-9/IMG_0292.HEIC", choices)
+    remember_choice(choices, "106258", label_name, picked)
+    record = run("24-9/IMG_0302.HEIC", choices)
     candidates = record.candidates
-    assert [category for category, _ in record.warnings] == ["variant"]
+    assert [category for category, _ in record.warnings] == ["conflict"]
     assert candidates[0].id == picked.id and candidates[0].chosen_before == 1
     assert [c.id for c in candidates].count(picked.id) == 1
     assert record.price == "" and record.url == ""  # nothing filled in or approved

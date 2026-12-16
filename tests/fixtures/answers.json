@@ -42,9 +42,8 @@
    "handle": "leonora-spisebordsstol-armlaen-espresso-egetrae",
    "variant": 66064798253324
   },
-  "expect": "review",
-  "note": "handwritten '6stk'",
-  "reason": "the shop has renamed the chair since the label was printed: Espresso, not Røget egetræ"
+  "expect": "auto",
+  "note": "handwritten '6stk'; the shop has renamed Røget egetræ to Espresso since the label was printed"
  },
  "24-9/IMG_0280.HEIC": {
   "mk_varenummer": "101385",
@@ -129,8 +128,8 @@
    "handle": "vega-rundt-marmor-sofabord-latte-o90",
    "variant": 48240537895249
   },
-  "expect": "review",
-  "reason": "box part"
+  "expect": "auto",
+  "note": "box part; the shop's name says 'rundt' only in its link"
  },
  "24-9/IMG_0292.HEIC": {
   "mk_varenummer": "100718",
@@ -141,8 +140,8 @@
    "handle": "lissabon-2-personers-sofa",
    "variant": 48466917294417
   },
-  "expect": "review",
-  "reason": "German label"
+  "expect": "auto",
+  "note": "German label"
  },
  "24-9/IMG_0296.HEIC": {
   "mk_varenummer": "103775",

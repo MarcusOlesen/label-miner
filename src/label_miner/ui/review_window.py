@@ -10,7 +10,7 @@ from urllib.parse import quote
 from PIL import Image, ImageOps, ImageTk
 
 from ..config import COLOR_APPROVE, COLOR_APPROVE_ACTIVE, COLOR_MUTED, COLOR_OK, COLOR_WARNING, SHOP_URL
-from ..parsing import VALID_STANDS, WHITESPACE_RE, item_part, part_note
+from ..parsing import PART_SUFFIX_RE, VALID_STANDS, WHITESPACE_RE, item_part, part_note
 from ..pipeline import with_remembered_choice
 from ..review import review_question
 from ..shop import SHOP_WARNING_CATEGORIES, forget_failure, format_combined_price, look_up_product
@@ -311,6 +311,9 @@ class ReviewWindow:
         self.loaded_fields = {}
         self.preselected_fields = None
         self.label_name_at_choice = ""
+        # The label's number when a card was picked, and what it was corrected to
+        self.label_number_at_choice = ""
+        self.corrected_number = ""
         # The price the program itself put in the price field (from the
         # record, a card or a search): a search may replace that, but never
         # a price the user typed (see _set_price)
@@ -444,6 +447,7 @@ class ReviewWindow:
         self.candidates = list(candidates)
         self.candidate_cards = []
         self.selected_candidate = None
+        self.corrected_number = ""
         if not self.candidates:
             self.choices_frame.grid_remove()
             return
@@ -489,6 +493,8 @@ class ReviewWindow:
                 details = price + f"   ·   valgt før ({times} {'gang' if times == 1 else 'gange'})"
             else:
                 details = price + (f"   ·   fundet via {found_by}" if found_by else "")
+            if candidate.right_number:
+                details += f"   ·   nr. {candidate.right_number}"
             meta = tk.Label(
                 card, text=details, background=self.card_background, foreground=COLOR_MUTED, anchor="w"
             )
@@ -556,6 +562,7 @@ class ReviewWindow:
             self.selected_candidate = None
             self.entries["varenavn"].delete(0, tk.END)
             self.entries["varenavn"].insert(0, self.before_choice.get("varenavn", ""))
+            self._correct_number("")
             self._set_price(self.before_choice.get("price", ""))
             self.auto_price = self.before_choice.get("auto_price", "")
         else:
@@ -566,11 +573,13 @@ class ReviewWindow:
             # remembered choice is kept under (see confirm)
             if self.selected_candidate is None:
                 self.label_name_at_choice = fields["varenavn"]
+                self.label_number_at_choice = fields["mk_varenummer"]
                 self.before_choice = {
                     "varenavn": fields["varenavn"],
                     "price": fields["price"],
                     "auto_price": self.auto_price,
                 }
+            self._correct_number(candidate.right_number)
             part = item_part(fields["mk_varenummer"], fields["varenavn"]) or (
                 self.record.label.part if self.record is not None else ""
             )
@@ -585,6 +594,21 @@ class ReviewWindow:
             chosen = shown is self.selected_candidate
             card["frame"].configure(highlightbackground=COLOR_OK if chosen else self.card_border)
             card["check"].configure(text="✓" if chosen else "")
+
+    def _correct_number(self, right_number):
+        """Put a picked product's number in the number field when the label's
+        is mistyped (see Candidate.right_number), keeping its part ("_1/2") -
+        or the label's own number back, unless the user has changed it."""
+        entry = self.entries["mk_varenummer"]
+        if self.corrected_number and entry.get().strip() == self.corrected_number:
+            entry.delete(0, tk.END)
+            entry.insert(0, self.label_number_at_choice)
+        self.corrected_number = ""
+        if right_number and entry.get().strip() == self.label_number_at_choice:
+            part = PART_SUFFIX_RE.search(self.label_number_at_choice)
+            self.corrected_number = right_number + (part.group() if part else "")
+            entry.delete(0, tk.END)
+            entry.insert(0, self.corrected_number)
 
     def _set_price(self, price):
         """Put a price the program found in the price field (see auto_price)."""
@@ -748,11 +772,12 @@ class ReviewWindow:
 
         attention = self._show_question(record.warnings)
         self._show_candidates(record.candidates)
-        # A remembered choice (see choices.py) is selected already - one
-        # click on "Godkend", or another card to pick something else
+        # A remembered choice (see choices.py), or the one product with the
+        # label's whole name, is selected already - one click on "Godkend", or
+        # another card to pick something else
         self.preselected_fields = None
-        self.label_name_at_choice = ""
-        if self.candidates and self.candidates[0].chosen_before:
+        self.label_name_at_choice = self.label_number_at_choice = self.corrected_number = ""
+        if self.candidates and (self.candidates[0].chosen_before or self.candidates[0].likely):
             self.select_candidate(0)
             self.preselected_fields = self.read_fields()
 
@@ -964,7 +989,7 @@ class ReviewWindow:
         if self.selected_candidate is not None:
             self.record.url = self.selected_candidate.url
             self.app.remember_choice(
-                fields["mk_varenummer"], self.label_name_at_choice, self.selected_candidate
+                self._label_number(fields), self.label_name_at_choice, self.selected_candidate
             )
         elif self.searched is not None:
             # The link of the product "Søg på hjemmesiden igen" found for these fields
@@ -987,6 +1012,13 @@ class ReviewWindow:
             self.window.destroy()
             return
         self.app.review_finished(record, record)
+
+    def _label_number(self, fields):
+        """The number as it is on the label, not as a picked product corrected
+        it: the next label with the same mistake is found by that."""
+        if self.corrected_number and fields["mk_varenummer"] == self.corrected_number:
+            return self.label_number_at_choice
+        return fields["mk_varenummer"]
 
     def _ensure_working_image(self):
         if self.working_image is None:

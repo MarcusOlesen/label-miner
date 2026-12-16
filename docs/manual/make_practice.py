@@ -47,10 +47,10 @@ PHOTOS = [
     "24-9/IMG_0280.HEIC",
     "15-9/IMG_9164.HEIC",  # sideways - turned automatically
     "15-9/IMG_9167.HEIC",  # number and name disagree
-    "24-9/IMG_0283.HEIC",  # part of an item
+    "24-9/IMG_0283.HEIC",  # part of an item - approved, without a price
     "24-9/IMG_0275.HEIC",  # supplier number, found via the name
     "24-9/IMG_0296.HEIC",  # not on the webshop
-    "24-9/IMG_0292.HEIC",  # German label - pick the right variant
+    "24-9/IMG_0292.HEIC",  # German label - gets the Danish product
     "24-9/IMG_0286.HEIC",  # no STAND on the label
     "15-9/IMG_9176.HEIC",  # STAND "AP"
 ]
@@ -80,12 +80,12 @@ def what_to_do(name):
     if not result.warnings:
         return "Ingenting – den bliver <b>OK</b> af sig selv."
     reason = answer.get("reason", "")
-    if reason in ("number/name conflict", "box part", "supplier number, found by name", "German label"):
+    if reason in ("number/name conflict", "box part", "supplier number, found by name"):
         product = shop_name(name)  # only these answers name the product to pick
     if reason == "number/name conflict":
         return (
-            f"Vælg <b>{product}</b>. Nummeret på labelen hører til en anden vare – det er "
-            "labelen, der er forkert."
+            f"<b>{product}</b> er valgt på forhånd – godkend. Nummeret på labelen hører til en "
+            "anden vare – det er labelen, der er forkert."
         )
     if reason == "box part":
         return (
@@ -93,11 +93,9 @@ def what_to_do(name):
             "<i>OBS: delvis vare</i> står i kommentaren."
         )
     if reason == "supplier number, found by name":
-        return f"Forslaget passer: vælg <b>{product}</b> og godkend."
+        return f"Forslaget <b>{product}</b> passer og er valgt på forhånd – godkend."
     if reason == "not on shop":
         return "Varen findes ikke på hjemmesiden. Tjek felterne, skriv prisen hvis du kender den, og godkend."
-    if reason == "German label":
-        return f"Tysk label. Vælg <b>{product}</b> (»Grau/beige« = Grå/Beige, »rechts« = højrevendt)."
     if reason == "no STAND on label":
         return "Labelen har ingen STAND. Skriv den stand, varen står på, og godkend."
     if reason == "odd STAND":

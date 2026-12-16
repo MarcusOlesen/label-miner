@@ -3,8 +3,8 @@
 import pytest
 
 from label_miner.designs import design_of
-from label_miner.parsing import item_part
-from label_miner.shop import name_tokens, token_coverage
+from label_miner.names import danish_search_text, name_tokens, token_coverage, words_for_number
+from label_miner.parsing import item_part, number_and_name
 
 
 def parse_label_fields(text):
@@ -274,10 +274,64 @@ MATCH_CASES = [
     ("Bali chaiselong sofa, højrevendt Hygge Beige", "Cali chaiselong sofa, højrevendt Hygge Beige", False),
     ("Siesta tæppe, 140x200 Lyseblå/Mørkeblå", "Siesta tæppe, 200x300 Lyseblå/Mørkeblå", False),
     ("Ground TV-stander Natur egetræ", "Frame TV-stander Natur egetræ", False),
-    ("Plush Esszimmerstuhl, Amiya Bouclé Braun", "Plush spisebordsstol, Amiya Bouclé Brun", False),
+    ("Plush spisebordsstol, Amiya Bouclé Brun", "Plush spisebordsstol, Amiya Bouclé Beige", False),
+    # The Ø read as something else, or lost
+    ("Roots sofabord, 080", "Roots sofabord, Ø80", True),
+    ("Naxos spisebord, hvid marmor |130", "Naxos spisebord, hvid marmor | Ø130", True),
+    ("Naxos spisebord, 6130", "Naxos spisebord, Ø130", True),
+    ("Roots sofabord, 180", "Roots sofabord, Ø80", False),
+    ("Roots sofabord, Ø80", "Roots sofabord, Ø90", False),
+    ("Roots spisebord, Ø130", "Roots spisebord, 130x80", False),
+    # æ, ø and å read as plain letters, and words split differently
+    ("Relate spisebordsstol, egetrae | stof", "Relate spisebordsstol, egetræ | stof", True),
+    ("Roots sofabord, Roget egetræ", "Roots sofabord, Røget egetræ", True),
+    ("Balo spisebord | butterflyudtræk", "Balo spisebord | butterfly udtræk", True),
+    ("Balo spisebord | butterfly udtræk", "Balo spisebord | butterflyudtræk", True),
+    # The German shop's labels
+    ("Plush Esszimmerstuhl, Amiya Bouclé Braun", "Plush spisebordsstol, Amiya Bouclé Brun", True),
+    ("Pax 3-Sitzer-Schlafsofa Aragon Grau/Beige", "Pax 3 personers sovesofa Aragon Grå/Beige", True),
+    ("Sway Esszimmerstuhl Dunkelgreige", "Sway spisebordsstol Mørk Greige", True),
+    ("Lissabon 2-Sitzer-Sofa Dunkelbraun", "Lissabon 2 personers sofa Mørkebrun", True),
+    ("Balo Counterstuhl, Eiche | Stoff", "Balo counterstol, egetræ | Stof", True),
+    ("Sway Esszimmerstuhl Dunkelgreige", "Sway spisebordsstol Greige", False),
+    ("Sway Esszimmerstuhl Dunkelgrau", "Sway spisebordsstol Lys Grå", False),
+    ("Sevilla Chaiselongue-Sofa, rechts", "Sevilla chaiselong sofa, venstrevendt", False),
+    ("Pax 3-Sitzer-Schlafsofa", "Pax 2 personers sovesofa", False),
+    ("Plush Esszimmerstuhl Braun", "Plush barstol Brun", False),
 ]
 
 
 @pytest.mark.parametrize(("label", "shop", "same"), MATCH_CASES)
 def test_name_matching(label, shop, same):
     assert (token_coverage(name_tokens(label), name_tokens(shop)) == 1.0) == same
+
+
+def test_words_for_a_number():
+    """A renamed product's old name counts when the number has found it - but
+    not a word that tells another variant of it apart."""
+    url = "https://moebelkompagniet.dk/products/vega-rundt-marmor-sofabord?variant=1"
+    assert "rundt" in words_for_number("Vega sofabord, latte marmor | Ø90", url, [])
+    renamed = words_for_number("Roots sofabord Espresso egetræ", url, ["Roots sofabord Natur egetræ"])
+    assert "røget" in renamed and "natur" not in renamed
+    both = words_for_number("Roots sofabord Espresso egetræ", url, ["Roots sofabord Røget egetræ"])
+    assert "røget" not in both
+
+
+def test_the_shop_is_searched_in_danish():
+    tokens = name_tokens("Pax 3-Sitzer-Schlafsofa Aragon Dunkelbraun")
+    assert danish_search_text(tokens) == "pax 3 personers sovesofa aragon mørk brun"
+    assert danish_search_text(["nord", "spisebordsstol"]) == "nord spisebordsstol"
+
+
+@pytest.mark.parametrize(
+    ("header", "number", "name"),
+    [
+        ("101337 Naxos spisebord ∅130", "101337", "Naxos spisebord Ø130"),
+        ("103226 - Naxos Esstisch /0130", "103226", "Naxos Esstisch /Ø130"),
+        ("105000 Vega sofabord 90x90", "105000", "Vega sofabord 90x90"),
+        # A longer code in front of the number
+        ("19698-2-149005/1 108883 -Velasca hjørnebord", "108883", "Velasca hjørnebord"),
+    ],
+)
+def test_number_and_name(header, number, name):
+    assert number_and_name(header) == (number, name)

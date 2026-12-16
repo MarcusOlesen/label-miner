@@ -21,14 +21,16 @@ One batch, start to finish:
    - the old design has every line centred around the words OUTLET and STAND;
    - the new design (November 2026) is left-aligned, and the words VARENR., ORDRE NR., Antal and
      Stand mark out its area.
-   A sideways label is detected from the same geometry and read a second time, turned upright.
+   A sideways label is detected from the same geometry and read a second time, turned upright. So is
+   a label with a field missing, close up.
 4. **Parsing** (`designs.py`, `parsing.py`). The text is split into item number, product name, order number,
    STAND (A, B or C) and, on the new design, Antal. It handles MK numbers, parts of an item
    (`101338_1/2`), supplier codes (`UE 45990201`) and a few OCR slips that are safe to undo.
-5. **Webshop lookup** (`shop.py`). Each label is looked up through the Shopify store's
+5. **Webshop lookup** (`shop.py`, `names.py`). Each label is looked up through the Shopify store's
    Storefront API (moebelkompagniet.dk): by its number, and by its name when the number doesn't
    settle it. A price is filled in only when it is certain: the item number is the SKU of
-   a variant, and every word of the label's name is in that variant's name. Parts of an item never get a price. Anything else becomes a question
+   a variant, and every word of the label's name is in that variant's name (OCR slips, German words and
+   renamed products allowed for). Parts of an item never get a price. Anything else becomes a question
    with candidate products.
 6. **Review** (`review.py`, `ui/review_window.py`). Each doubtful label gets one plain question,
    the photo zoomed in on the label, and the webshop's candidates as picture cards. A product the

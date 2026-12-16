@@ -53,19 +53,21 @@ STAND: B
   VARENR., ORDRE NR., Antal and Stand mark out its area, and only parallel lines starting inside
   it are kept; on an old label, the lines centred around **OUTLET** and **STAND**. The lines are
   then ordered by their position on the label. Sideways labels are detected from the same geometry
-  and read a second time, turned upright.
+  and read a second time, turned upright. So is a label with a field missing, close up.
 - **Parsing (`designs.py`, `parsing.py`).** A new label's fields are read after their own words, and
   **Antal** is read; STK is one per photo, or - a setting on the start screen, off by
   default - each photo's Antal.
   This handles the number formats found on real labels: MK numbers, parts of an item
   (`101338_1/2`) and supplier codes (`UE 45990201`, `VN 19987-330`). It also undoes the OCR
   slips that are safe to undo.
-- **Matching (`shop.py`).** Each label is looked up through the shop's Storefront API (Shopify),
+- **Matching (`shop.py`, `names.py`).** Each label is looked up through the shop's Storefront API (Shopify),
   which the shop has opened for this without a key: one search for the number, and one for the name
   only when the number doesn't settle it. A price is only filled in when it is
   certain: the label's number is the SKU of one variant (colour, size), and every word of the
-  label's name is in that variant's name. A name-only match, or a number and name that point to
-  different products, becomes a question instead of a guess.
+  label's name is in that variant's name - allowing for what the OCR misreads, and for the German
+  shop's labels, which have the same item numbers. A name-only match, or a number and name that point to
+  different products, becomes a question instead of a guess, with the product that has the label's
+  whole name already selected.
 - **Reviewing (`review.py`, `ui/`).** Each doubtful label gets one plain question in Danish, with
   the webshop's likely products as picture cards. A product the user picked for the same label
   (number and name) before comes first, already selected (`choices.py`) - a suggestion only.
@@ -144,6 +146,7 @@ src/label_miner/
   geometry.py     where a line of text sits and the direction it runs in
   designs.py      the label designs: recognising one, its lines, its fields
   parsing.py      what the designs share: number formats, OCR slips, parts
+  names.py        comparing a label's name with the shop's: OCR slips, German, renamed products
   shop.py         asking the webshop's API, and the matching rules
   pipeline.py     one photo end to end
   review.py       the question shown for a doubtful label

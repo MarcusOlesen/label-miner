@@ -47,8 +47,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from harness import CachedOcrEngine, CachedSession, _compact, score  # noqa: E402
 from label_miner.config import SUPPORTED_EXTENSIONS  # noqa: E402
+from label_miner.names import name_tokens, tokens_match  # noqa: E402
 from label_miner.pipeline import extract_label  # noqa: E402
-from label_miner.shop import _tokens_match, name_tokens  # noqa: E402
 
 SHOWN_FIELDS = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "price")
 
@@ -140,8 +140,8 @@ def same_name(read: str, says: str) -> bool:
     ever used to find the product."""
     read_tokens, said_tokens = name_tokens(read), name_tokens(says)
     # The read word is always the first one: the slips are the OCR's
-    return all(any(_tokens_match(word, said) for said in said_tokens) for word in read_tokens) and all(
-        any(_tokens_match(word, said) for word in read_tokens) for said in said_tokens
+    return all(any(tokens_match(word, said) for said in said_tokens) for word in read_tokens) and all(
+        any(tokens_match(word, said) for word in read_tokens) for said in said_tokens
     )
 
 

@@ -13,6 +13,7 @@ import pytest
 
 from conftest import FIXTURES
 from harness import CachedSession, CachedSessionWithoutSkus
+from label_miner.pipeline import look_up_again
 from label_miner.records import ShopResult
 
 pytestmark = pytest.mark.gui
@@ -79,13 +80,59 @@ def review(root, pipeline_results):
     window.window.destroy()
 
 
+def in_review(rec):
+    """The record with a word on its label that the shop doesn't have, so it
+    waits for review with its number's variants as suggestions."""
+    rec.label.varenavn += " Stoffbezug"
+    return look_up_again(rec, CachedSession(FIXTURES / "shop"), {}, threading.Lock())
+
+
+def test_the_product_with_the_labels_whole_name_is_selected_already(review, dialogs):
+    """The label's number is mistyped (106258 is another product): the
+    right product and number are filled in, and nothing is saved yet."""
+    window, app, record = review
+    rec = window.record
+    before = copy.deepcopy(rec)
+    assert window.selected_candidate is window.candidates[0]
+    assert window.entries["varenavn"].get().startswith("Manhattan")
+    assert window.entries["price"].get() == "17.999 kr (24.999 kr)"
+    assert window.entries["mk_varenummer"].get() == "101362"
+    assert rec == before and not window.fields_changed()
+
+
+def test_the_number_follows_the_picked_product(review, dialogs):
+    window, app, record = review
+    number = window.entries["mk_varenummer"]
+    window.select_candidate(1)  # the product the label's number belongs to
+    assert window.entries["varenavn"].get().startswith("Vetro") and number.get() == "106258"
+    window.select_candidate(0)
+    assert number.get() == "101362"
+    window.select_candidate(0)  # undone
+    assert number.get() == "106258" and window.entries["varenavn"].get().startswith("Manhattan")
+    number.delete(0, tk.END)
+    number.insert(0, "123456")
+    window.select_candidate(0)  # a number the user typed counts as the label's
+    assert number.get() == "101362"
+    window.select_candidate(0)
+    assert number.get() == "123456"
+
+
+def test_a_corrected_number_keeps_its_part(review, dialogs):
+    window, app, record = review
+    rec = record("24-9/IMG_0302.HEIC")
+    rec.label.mk_varenummer, rec.label.part = "106258_1/2", "1/2"
+    window.load_record(rec)
+    assert window.entries["mk_varenummer"].get() == "101362_1/2"
+    assert window.entries["price"].get() == "OBS: delvis vare (1/2)"
+
+
 def test_picking_a_suggestion_only_fills_the_fields(review, dialogs):
     window, app, record = review
     rec = window.record
     before = copy.deepcopy(rec)
-    window.select_candidate(0)
-    assert window.entries["varenavn"].get().startswith("Manhattan")
-    assert window.entries["price"].get() == "17.999 kr (24.999 kr)"
+    window.select_candidate(1)
+    assert window.entries["varenavn"].get().startswith("Vetro")
+    assert window.entries["price"].get().startswith(window.candidates[1].price)
     assert rec == before  # nothing saved yet
 
 
@@ -94,7 +141,7 @@ def test_skipping_with_edits_asks_and_can_discard(review, dialogs):
     asked, answers = dialogs
     rec = window.record
     before = copy.deepcopy(rec)
-    window.select_candidate(0)
+    window.select_candidate(1)
     answers["askyesnocancel"] = None  # "Annuller"
     window.skip()
     assert asked[-1] == "Gem ændringerne?" and window.record is rec
@@ -108,16 +155,19 @@ def test_approving_saves_the_picked_product(review, dialogs):
     window, app, record = review
     window.load_record(record("24-9/IMG_0302.HEIC"))
     rec = window.record
-    window.select_candidate(0)
     window.confirm()
     assert rec.label.varenavn.startswith("Manhattan")
+    assert rec.label.mk_varenummer == "101362"
     assert "manhattan" in rec.url
+    # Under what is printed: the next label with the same mistake
+    (remembered,) = app.remembered
+    assert remembered[:2] == ("106258", "Manhattan chaiselong sofa, venstrevendt Sneak Grå/Beige")
     assert rec.warnings == [] and rec.candidates == []
 
 
 def test_unpicking_restores_the_label(review, dialogs):
     window, app, record = review
-    window.load_record(record("24-9/IMG_0292.HEIC"))
+    window.load_record(in_review(record("24-9/IMG_0292.HEIC")))
     before = window.read_fields()
     window.select_candidate(1)
     window.select_candidate(1)
@@ -140,8 +190,10 @@ def test_unusual_stand_asks_before_approving(review, dialogs):
 
 def test_part_of_item_never_gets_a_price(review, dialogs):
     window, app, record = review
-    window.load_record(record("24-9/IMG_0283.HEIC"))
-    window.select_candidate(0)
+    rec = record("24-9/IMG_0302.HEIC")
+    rec.label.part = "1/2"
+    window.load_record(rec)
+    window.select_candidate(1)
     assert window.entries["price"].get() == "OBS: delvis vare (1/2)"
 
 
@@ -331,12 +383,13 @@ def test_a_number_the_shop_doesnt_have_offers_cards_by_name(review, dialogs, mon
 
 def test_approving_a_picked_product_remembers_it_under_the_label(review, dialogs):
     window, app, record = review
-    window.load_record(record("24-9/IMG_0292.HEIC"))  # German label
+    window.load_record(in_review(record("24-9/IMG_0292.HEIC")))
     dark_beige = next(i for i, c in enumerate(window.candidates) if c.name.endswith("Mørk Beige"))
     window.select_candidate(dark_beige)
     window.confirm()
     # Under the label's own name - not the shop's, which replaced it in the field
-    assert app.remembered == [("100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige", 48466917294417)]
+    name = "Lissabon 2 personers sofa Rebel Mørk Beige Stoffbezug"
+    assert app.remembered == [("100718", name, 48466917294417)]
 
 
 def test_typed_price_without_a_pick_is_not_remembered(review, dialogs):
@@ -349,7 +402,8 @@ def test_typed_price_without_a_pick_is_not_remembered(review, dialogs):
 
 def test_remembered_product_is_selected_already(review, dialogs):
     window, app, record = review
-    rec = record("24-9/IMG_0292.HEIC")
+    rec = in_review(record("24-9/IMG_0292.HEIC"))
+    name = rec.label.varenavn
     remembered = replace(rec.candidates[1], found_by="valgt før", chosen_before=2)
     rec.candidates = [remembered, rec.candidates[0]]
     price = f"{remembered.price} ({remembered.compare_price})"
@@ -364,7 +418,7 @@ def test_remembered_product_is_selected_already(review, dialogs):
 
     window.load_record(rec)
     window.confirm()  # one click: approved, and remembered once more under the label's name
-    assert app.remembered == [("100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige", remembered.id)]
+    assert app.remembered == [("100718", name, remembered.id)]
     assert rec.price == price and rec.warnings == []
 
 

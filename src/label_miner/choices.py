@@ -1,7 +1,7 @@
 """Remembered choices: which webshop product the user picked for a label.
 
 Some labels can never be matched automatically: a supplier code the shop
-doesn't know, a German label, a new label without its colour. When the user
+doesn't know, a product that is called something else now. When the user
 approves such a label after clicking one of the webshop's suggestions, the
 choice is saved, and the next label with the same number and name gets that
 product as its first suggestion, already selected - one click instead of a
@@ -23,10 +23,10 @@ import json
 from datetime import date
 from pathlib import Path
 
+from .names import name_tokens
 from .parsing import WHITESPACE_RE
 from .records import Candidate
 from .settings import settings_path
-from .shop import name_tokens
 from .util import debug_log
 
 Choices = dict  # key -> {variant_id, url, name, count, last}

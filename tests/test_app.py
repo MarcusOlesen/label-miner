@@ -42,13 +42,14 @@ def run_until(root, condition, timeout=240):
 
 
 def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
-    """Four photos: two approved automatically (one sideways), two for review,
+    """Five photos: three approved automatically (one sideways), two for review,
     reviewed through the button and exported to Excel."""
     from openpyxl import load_workbook
 
     from label_miner.ui import app as app_module
 
-    photos = ["24-9/IMG_0302.HEIC", "24-9/IMG_0276.HEIC", "24-9/IMG_0283.HEIC", "15-9/IMG_9164.HEIC"]
+    names = ["24-9/IMG_0302", "24-9/IMG_0276", "24-9/IMG_0283", "24-9/IMG_0275", "15-9/IMG_9164"]
+    photos = [f"{name}.HEIC" for name in names]
     batch = tmp_path / "e2e"
     batch.mkdir()
     for name in photos:
@@ -137,8 +138,7 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
 
         for _ in range(2):
             window = app.review_window
-            if window.candidates:
-                window.select_candidate(0)
+            assert window.selected_candidate is not None  # the label's whole name: selected already
             window.confirm()
         run_until(root, lambda: app.exported and not app.review_bar_visible)
 
@@ -148,7 +148,10 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         assert opened == [app.export_path]
         rows = list(load_workbook(app.export_path).active.iter_rows(values_only=True))[2:]
         by_image = {row[11]: row for row in rows}
-        assert by_image["IMG_0302.HEIC"][1].startswith("Manhattan")  # the conflict, resolved
+        # The conflict, resolved: the mistyped number is corrected, a supplier's is kept
+        assert by_image["IMG_0302.HEIC"][1].startswith("Manhattan")
+        assert by_image["IMG_0302.HEIC"][2] == "101362"
+        assert by_image["IMG_0275.HEIC"][2] == "UE 45990201"
         assert by_image["IMG_0283.HEIC"][7] == "OBS: delvis vare (1/2)"  # part of an item: no price
         assert by_image["IMG_9164.HEIC"][1].startswith("Paris U-sofa")  # sideways, approved on its own
         # The products picked in the reviews are remembered for next time (see choices.py)

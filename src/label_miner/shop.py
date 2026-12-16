@@ -13,8 +13,6 @@ name. Everything else becomes a question for the user, with the likely
 products offered as choices.
 """
 
-import difflib
-import functools
 import re
 import time
 from dataclasses import replace
@@ -23,55 +21,14 @@ from threading import Lock
 import requests
 
 from .config import APP_VERSION, SHOP_API_URL
-from .parsing import PART_PREFIX_RE, PART_SUFFIX_RE, STK_TAG_RE
+from .names import danish_search_text, name_tokens, token_coverage, words_for_number
+from .parsing import PART_SUFFIX_RE
 from .records import Candidate, Product, ShopResult, Warning
 from .util import debug_log
-
-DEFAULT_TITLE_RE = re.compile(r"\bDefault Title\b", flags=re.IGNORECASE)
 
 # Warning categories that come from the webshop lookup. They are replaced as
 # a whole whenever the lookup runs again (e.g. after the user fixed a field).
 SHOP_WARNING_CATEGORIES = {"conflict", "by_name", "by_number", "variant", "not_found", "shop", "part"}
-
-
-def name_tokens(name: str) -> list[str]:
-    """The words used to compare a label's product name with a webshop
-    name: lowercase, punctuation and "|" dropped, × read as x, and without
-    a "- 6 stk." quantity tag or a "1/2 " part prefix - those are on the
-    label but never in the shop's name."""
-    name = PART_PREFIX_RE.sub("", (name or "").strip())
-    name = STK_TAG_RE.sub("", name)
-    name = DEFAULT_TITLE_RE.sub("", name).replace("×", "x")
-    return [token for token in re.split(r"[^\w]+", name.casefold()) if token]
-
-
-@functools.lru_cache(maxsize=100_000)
-def _tokens_match(label_token: str, shop_token: str) -> bool:
-    """Exact match, or a match despite one of two OCR slips:
-    - a "|" read as "1"/"I"/"l" and glued onto the next word
-      ("1200x100" for "| 200x100", "Iopbevaring" for "| opbevaring")
-    - a small misread inside a longer plain word
-    Otherwise numbers, sizes and short words must match exactly: "Bali" is
-    not "Cali", and "140x200" is not "200x300"."""
-    if label_token == shop_token:
-        return True
-    if len(shop_token) >= 3 and label_token[:1] in ("1", "i", "l") and label_token[1:] == shop_token:
-        return True
-    return (
-        len(label_token) >= 5
-        and len(shop_token) >= 5
-        and label_token.isalpha()
-        and shop_token.isalpha()
-        and difflib.SequenceMatcher(None, label_token, shop_token).ratio() >= 0.85
-    )
-
-
-def token_coverage(tokens: list[str], other_tokens: list[str]) -> float:
-    """Share of `tokens` found in `other_tokens` (0.0 - 1.0)."""
-    if not tokens:
-        return 0.0
-    found = sum(1 for token in tokens if any(_tokens_match(token, other) for other in other_tokens))
-    return found / len(tokens)
 
 
 def _format_shop_price(money: dict | None) -> str:
@@ -294,26 +251,51 @@ def variant_with_sku(products: list[Product], item_number: str) -> tuple[Product
     return None
 
 
-def candidates_with_name(
-    products: list[Product], label_tokens: list[str], exclude_url: str = ""
-) -> list[Candidate]:
+def candidates_with_name(products: list[Product], label_tokens: list[str]) -> list[Candidate]:
     """The variants that contain every word of the label's name (numbers,
     sizes and the model name included), best fit first: a near miss
     (Bali -> Cali, Siesta 140x200 -> Siesta 200x300) must never be offered,
-    and the shop's search returns plenty of them. Leaves out the variants of
-    the product at exclude_url."""
+    and the shop's search returns plenty of them. When the label has the
+    whole name of exactly one of them, that one is marked as likely."""
     if not label_tokens:
         return []
     found = []
     for product in products:
-        if product.url == exclude_url:
-            continue
         for candidate in product.candidates:
             shop_tokens = name_tokens(candidate.name)
             if token_coverage(label_tokens, shop_tokens) == 1.0:
                 found.append((token_coverage(shop_tokens, label_tokens), candidate))
     found.sort(key=lambda entry: -entry[0])  # equal ones stay in the search's order
-    return [candidate for _, candidate in found]
+    whole_names = sum(coverage == 1.0 for coverage, _ in found)
+    return [replace(candidate, likely=coverage == 1.0 and whole_names == 1) for coverage, candidate in found]
+
+
+def _one_slip_apart(number: str, other: str) -> bool:
+    """Whether one typing mistake turns one number into the other: a wrong,
+    missing or extra digit, or two swapped."""
+    if number == other:
+        return False
+    if len(number) == len(other):
+        wrong = [index for index in range(len(number)) if number[index] != other[index]]
+        if len(wrong) == 1:
+            return True
+        first, last = wrong[0], wrong[-1]
+        return last - first == 1 and number[first] + number[last] == other[last] + other[first]
+    longer, shorter = sorted((number, other), key=len, reverse=True)
+    return any(longer[:index] + longer[index + 1 :] == shorter for index in range(len(longer)))
+
+
+def _right_number(item_number: str, candidate: Candidate, is_another_product: bool) -> str:
+    """The number the label should have had, when picking this product (found
+    by its name) means the label's is mistyped: it belongs to something else,
+    or is one slip away. "" for anything else not on the shop, such as a
+    supplier's code ("UE 45990201") or an old number: those are right, and
+    are exported as printed."""
+    if not (item_number.isdigit() and candidate.sku.isdigit()):
+        return ""
+    if is_another_product or _one_slip_apart(item_number, candidate.sku):
+        return candidate.sku
+    return ""
 
 
 def _rank_by_name(candidates: list[Candidate], label_tokens: list[str]) -> list[tuple]:
@@ -359,11 +341,12 @@ def look_up_product(
 
     - the number isn't on the shop but the name is -> offered, to confirm
       (the number is often a supplier code, e.g. "UE 45990201")
-    - the number points to a different product than the name -> both are
-      offered, as the label's number may be wrong (e.g. 106258 is a Vetro
-      table, but the label says Manhattan sofa)
-    - the number's variant doesn't have every word of the name (a German
-      label, a typo) -> its product's variants are offered, that one first
+    - the number points to a different product or variant than the name ->
+      both are offered, as the label's number may be mistyped (e.g. 106258 is
+      a Vetro table, but the label says Manhattan sofa)
+    - the number's variant doesn't have every word of the name (a word the
+      shop doesn't use, a typo) -> its product's variants are offered, that
+      one first
     - neither is found -> nothing is offered
 
     With a number but no name (the user typed only the number in the
@@ -397,13 +380,11 @@ def _look_up(
         if item_number:
             found = variant_with_sku(_search(session, cache, cache_lock, item_number), item_number)
             number_product, sku_variant = found or (None, None)
-        certain = sku_variant is not None and (
-            token_coverage(label_tokens, name_tokens(sku_variant.name)) == 1.0
-        )
+        certain = sku_variant is not None and _name_agrees(label_tokens, number_product, sku_variant)
         # The name is only searched for when the number doesn't settle it
         name_products = []
         if label_tokens and not certain:
-            name_products = _search(session, cache, cache_lock, " ".join(label_tokens))
+            name_products = _search(session, cache, cache_lock, danish_search_text(label_tokens))
     except Exception as error:
         return ShopResult(failed=True), [("shop", f"Kunne ikke søge på hjemmesiden: {error}")]
 
@@ -422,21 +403,40 @@ def _look_up(
             result.compare_price = sku_variant.compare_price
             warnings = [] if sku_variant.price else [("shop", "Kunne ikke læse aktuel pris på hjemmesiden")]
             return result, warnings
-        # If it doesn't (a German label, a typo), it is still the first suggestion
+        # If it doesn't (an unknown word, a typo), it is still the first suggestion
         ranked_variants = _rank_by_name(number_product.candidates, label_tokens)
         ranked_variants.sort(key=lambda entry: entry[2] is not sku_variant)
 
-    number_url = number_product.url if number_product is not None else ""
-    name_candidates = candidates_with_name(name_products, label_tokens, number_url)
-    number_candidates = [replace(candidate, found_by="nummer") for _, _, candidate in ranked_variants[:5]]
-    name_candidates = [replace(candidate, found_by="navn") for candidate in name_candidates]
+    if number_product is not None:
+        # The name may be another variant's of the same product
+        name_products = [number_product] + [p for p in name_products if p.url != number_product.url]
+    name_candidates = [
+        replace(
+            candidate,
+            found_by="navn",
+            right_number=_right_number(item_number, candidate, number_product is not None),
+        )
+        for candidate in candidates_with_name(name_products, label_tokens)
+    ]
+    found_by_name = {candidate.id for candidate in name_candidates}
+    number_candidates = [
+        replace(candidate, found_by="nummer")
+        for _, _, candidate in ranked_variants
+        if candidate.id not in found_by_name
+    ][:5]
     if number_product is not None and name_candidates:
         result.candidates = name_candidates[:3] + number_candidates[:3]
         return result, [
             (
                 "conflict",
-                f'Nummeret {item_number} hører til "{number_product.title}" på hjemmesiden, '
-                f'men labelen siger "{varenavn}". Vælg den rigtige vare.',
+                f'Nummeret {item_number} hører til "{sku_variant.name}" på hjemmesiden, '
+                f'men labelen siger "{varenavn}". '
+                + (
+                    f"Nummeret er nok tastet forkert og skal være {name_candidates[0].sku}. "
+                    "Tjek at den valgte vare er den rigtige."
+                    if name_candidates[0].likely
+                    else "Vælg den rigtige vare."
+                ),
             )
         ]
     if number_product is not None:
@@ -448,12 +448,25 @@ def _look_up(
             (
                 "by_name",
                 f"Nummeret {item_number} findes ikke på hjemmesiden, men varen blev fundet via navnet. "
-                "Tjek at det er den rigtige."
+                + (
+                    f"Nummeret er nok tastet forkert og skal være {name_candidates[0].right_number}. "
+                    if name_candidates[0].right_number
+                    else ""
+                )
+                + "Tjek at det er den rigtige."
                 if item_number
                 else "Varen blev fundet via navnet. Tjek at det er den rigtige.",
             )
         ]
     return result, [("not_found", "Varen blev ikke fundet på hjemmesiden")]
+
+
+def _name_agrees(label_tokens: list[str], product: Product, variant: Candidate) -> bool:
+    """Whether every word of the label's name fits the variant its number
+    belongs to."""
+    siblings = [candidate.name for candidate in product.candidates if candidate is not variant]
+    words = words_for_number(variant.name, product.url, siblings)
+    return token_coverage(label_tokens, words) == 1.0
 
 
 def _number_only(variant: Candidate, item_number: str, part: str) -> tuple[ShopResult, list[Warning]]:

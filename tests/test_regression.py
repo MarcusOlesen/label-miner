@@ -48,8 +48,9 @@ def test_part_of_item_confirmed_by_the_shop(pipeline_results):
     assert confirmed.label.varenavn == "Vega sofabord, travertin marmor | 90x90"
     assert "/products/vega-sofabord-travertin-marmor-90x90" in confirmed.url
     assert confirmed.price == "OBS: delvis vare (1/2)"
-    unconfirmed = pipeline_results["24-9/IMG_0283.HEIC"]
-    assert "part" in {category for category, _ in unconfirmed.warnings}
+    # "rundt" is only in the link of the shop's product, and Ø90 was read as 090
+    renamed = pipeline_results["24-9/IMG_0283.HEIC"]
+    assert renamed.warnings == [] and renamed.price == "OBS: delvis vare (1/2)"
 
 
 def test_sideways_labels_are_read_upright(pipeline_results):

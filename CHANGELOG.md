@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## 3.1 - 2026-12-16
+- Far fewer labels to review. On 380 photos from eleven deliveries, 324 are now approved
+  automatically instead of 267. Every newly approved label was checked against its product, and the
+  ones that are also in two finished sheets agree with them.
+- Labels from the German shop get the Danish product. Both shops use the same item numbers, so the
+  number finds it on moebelkompagniet.dk, and a small word list (`names.py`) checks that the German
+  name agrees ("Dunkelbeige" is "Mørk Beige", "Esszimmerstuhl" is "spisebordsstol"). A word that isn't in
+  the list sends the label to review.
+- Ø is understood in more of the ways it is misread: "∅130", "|130", "/0130" and "6130", as well as
+  "0130". So are æ, ø and å read as plain letters ("egetrae", "Roget"), and words split differently
+  ("butterflyudtræk", "butterfly udtræk").
+- Mistyped item numbers: when the number belongs to another product, or is one slip away from the
+  right one, and the label has the whole name of exactly one product, that product is selected
+  already in the review window and the right number is filled in. The label still goes to review, so
+  the user presses "Godkend". A supplier's code ("UE 45990201") is kept as printed.
+- A product the shop has renamed since the label was printed is recognised by its number: "Røget
+  egetræ" is now "Espresso egetræ", and the old words are often still in the product's link.
+- Tilted labels are read in the right order, and a label with something missing - typically one
+  photographed upside down, or crumpled - is read once more, close up and turned upright. That
+  takes as long as reading another photo, but only 11 of the 380 photos needed it. The review window shows
+  upside-down labels the right way up.
+- "LAGERVARER" counts as an order number, like "LAGERVARE". A longer code in front of the item
+  number is no longer taken for it.
 - The webshop lookup works again. The shop has closed the public product list the app downloaded,
   and opened its Storefront API for it instead, without a key. Each label is now looked up there:
   one search for the number, and one for the name only when the number doesn't settle it. The

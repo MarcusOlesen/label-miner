@@ -15,7 +15,17 @@ from pillow_heif import register_heif_opener
 
 from .config import MAX_IMAGE_SIDE, OCR_WORKERS
 from .designs import design_of
-from .geometry import TextBlock, axes, direction_of, dot, parallel, span, turned_clockwise
+from .geometry import (
+    TextBlock,
+    axes,
+    direction_of,
+    dot,
+    levelled,
+    parallel,
+    span,
+    turned_clockwise,
+    upright_angle,
+)
 from .parsing import LABEL_NUMBER_RE, OUTLET_RE, STAND_RE, WHITESPACE_RE
 from .util import debug_log
 
@@ -181,8 +191,12 @@ def label_blocks_in_reading_order(blocks: list[TextBlock]) -> tuple[list[TextBlo
     # it is sideways
     sideways = sum(1 for block in anchors if block.height > block.width) * 2 > len(anchors)
     # From here on the label's lines run left to right, one below the other
-    # (or upside down, see direction)
+    # (or upside down, see direction), and level: on a label held at a slant
+    # the lines aren't centred on one upright axis, and a long line's upright
+    # box reaches up past the line above it
     upright = [turned_clockwise(block) for block in blocks] if sideways else list(blocks)
+    slants = sorted(block.direction for block in upright if design.anchor_re.search(block.text))
+    upright = [levelled(block, slants[len(slants) // 2]) for block in upright]
     original = {id(upright_block): block for upright_block, block in zip(upright, blocks, strict=True)}
     anchors = [block for block in upright if design.anchor_re.search(block.text)]
 
@@ -207,6 +221,32 @@ def label_blocks_in_reading_order(blocks: list[TextBlock]) -> tuple[list[TextBlo
     turn = (-90 if direction == 1 else 90) if sideways else 0
     in_order = sorted(label, key=lambda block: reading_position(block, direction))
     return [original[id(block)] for block in in_order], turn
+
+
+def close_up(image: Image.Image, label_blocks: list[TextBlock]) -> Image.Image:
+    """The label on its own, turned level and upright: what the OCR reads
+    best. With a wide margin, as a line it lost - the reason for looking
+    again - is outside the lines it found."""
+    angle = upright_angle(label_blocks)
+    turned = image.rotate(angle, expand=True, resample=Image.Resampling.BICUBIC, fillcolor="white")
+    # The lines' corners, from the photo to the turned photo (about its middle)
+    along, across = axes(angle)
+    middle = (image.width / 2, image.height / 2)
+    corners = [
+        (dot(offset, along) + turned.width / 2, dot(offset, across) + turned.height / 2)
+        for block in label_blocks
+        for offset in [(x - middle[0], y - middle[1]) for x, y in block.points]
+    ]
+    (left, right), (top, bottom) = span(corners, (1, 0)), span(corners, (0, 1))
+    margin = max(right - left, bottom - top)
+    box = (left - margin, top - margin, right + margin, bottom + margin)
+    limits = (0, 0, turned.width, turned.height)
+    return turned.crop(
+        tuple(
+            round(max(side, limit) if i < 2 else min(side, limit))
+            for i, (side, limit) in enumerate(zip(box, limits, strict=True))
+        )
+    )
 
 
 def label_box(

@@ -93,7 +93,7 @@ number). It also learned the OCR slips that are safe to undo (`090` → `Ø90`).
 ## Matching the webshop without guessing
 
 A price is only filled in when it is certain. That means **one exact variant, found via the label's
-number, that contains every word of the label's name** (`shop.lookup_shop_price`).
+number, that contains every word of the label's name** (`shop.look_up_product`).
 
 Two findings shaped this:
 
@@ -103,7 +103,7 @@ Two findings shaped this:
   label's name.
 - **Labels can have the wrong number.** One label read "106839 Ground TV-stander", but 106839 is the
   *Frame* TV stand on the shop. When the number and the name point to different products, the
-  program asks, and it offers both.
+  program asks, and it offers both, with the one the name fits already selected.
 
 The word comparison (`name_tokens` / `tokens_match`) tolerates what OCR gets wrong: `|` read as
 `1`/`I`, punctuation, quantity tags like "- 6 stk.", and small slips in long words. Numbers and

@@ -106,3 +106,22 @@ def turned_clockwise(block: TextBlock) -> TextBlock:
         folded(block.direction + 90),
         [(-y, x) for x, y in block.corners],
     )
+
+
+def levelled(block: TextBlock, direction: float) -> TextBlock:
+    """The block as it sits when lines running in this direction are level.
+    As in turned_clockwise, only positions relative to other blocks matter."""
+    along, across = axes(direction)
+    corners = [(dot(point, along), dot(point, across)) for point in block.points]
+    (left, right), (top, bottom) = span(corners, (1, 0)), span(corners, (0, 1))
+    return TextBlock(block.text, left, top, right, bottom, folded(block.direction - direction), corners)
+
+
+def upright_angle(blocks: list[TextBlock]) -> float:
+    """How far to turn the photo (degrees, counter-clockwise as in PIL) for
+    these lines, given in reading order, to be level and the right way up."""
+    direction = sorted(block.direction for block in blocks)[len(blocks) // 2]
+    _, across = axes(direction)
+    first, last = blocks[0], blocks[-1]
+    down = (last.center_x - first.center_x, last.center_y - first.center_y)
+    return direction if dot(down, across) >= 0 else direction + 180

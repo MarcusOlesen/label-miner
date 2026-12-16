@@ -25,6 +25,7 @@ LABEL_NUMBER_RE = re.compile(
     r"|\d{5,6}(?:_\d+/\d+)?"
     r")(?!\d)\s*(?:,|-(?!\d))?"
 )
+LONGER_CODE_RE = re.compile(r"[-/]\d")
 OUTLET_RE = re.compile(r"\bOUTLET\b", flags=re.IGNORECASE)
 STAND_RE = re.compile(r"\bSTAND\b\s*:?\s*(?P<stand>[A-Z]{1,3}\b)?", flags=re.IGNORECASE)
 # The two words that identify a label's text among everything else in a photo
@@ -33,11 +34,12 @@ VALID_STANDS = {"A", "B", "C"}
 # An order number is a number (German orders: "#DE 2021"), or says the item
 # came from stock. Anything else ("Uden ordre nr.", stray text read into it)
 # is reviewed.
-VALID_ORDER_NUMBER_RE = re.compile(r"(?:#DE )?\d+|(?:FRA )?LAGER(?:VARE)?", flags=re.IGNORECASE)
+VALID_ORDER_NUMBER_RE = re.compile(r"(?:#DE )?\d+|(?:FRA )?LAGER(?:VARER?)?", flags=re.IGNORECASE)
 
 # OCR misreadings that are safe to undo:
-# a diameter read with a zero instead of Ø ("090", "0120")
-DIAMETER_DIGITS_RE = re.compile(r"(?<![\w/.,])0(\d{2,3})(?!\d)")
+# a diameter read with a zero, or another round character, instead of Ø
+# ("090", "0120", "∅130"), also after a "|" read as "/" ("/0130")
+DIAMETER_DIGITS_RE = re.compile(r"(?:(?<![\w/.,])|(?<=\s/))[0∅⌀ΦφøQ@](\d{2,3})(?!\d)")
 # a smudge read as a dot inside the order number ("137.017")
 DIGIT_GROUP_DOT_RE = re.compile(r"(?<=\d)\.(?=\d{3}\b)")
 
@@ -89,9 +91,12 @@ def item_part(mk_varenummer: str, varenavn: str) -> str:
 def number_and_name(header: str) -> tuple[str, str]:
     """The label's number and the name after it, from the text in front of
     the order number."""
-    number = LABEL_NUMBER_RE.search(header)
-    if not number:
+    numbers = list(LABEL_NUMBER_RE.finditer(header))
+    if not numbers:
         return "", _clean_varenavn(header)
+    # Not the start of a longer code when there is another number
+    # ("19698-2-149005/1 108883 - Velasca hjørnebord")
+    number = next((n for n in numbers if not LONGER_CODE_RE.match(header, n.end("number"))), numbers[0])
     # The name normally follows the number; text before it is stray text
     # or (rarely) a line read out of order.
     after = header[number.end() :].strip()

@@ -6,9 +6,10 @@ from threading import Lock
 
 from .choices import remembered_choice
 from .designs import design_of
-from .ocr import label_blocks_in_reading_order, label_box, load_label_photo, read_text_blocks
+from .geometry import upright_angle
+from .ocr import close_up, label_blocks_in_reading_order, label_box, load_label_photo, read_text_blocks
 from .parsing import part_note
-from .records import Candidate, Record
+from .records import Candidate, Record, Warning
 from .shop import (
     SHOP_WARNING_CATEGORIES,
     format_combined_price,
@@ -68,12 +69,38 @@ def extract_label(
 
     design = design_of(text)
     label, keywords_missing = design.parse(text)
+    warnings = design.warnings(label, keywords_missing, use_antal)
+    found = label_blocks is not blocks and bool(label_blocks)  # OUTLET/STAND were there to go by
+    if found and _unread(warnings):
+        # Something is missing: read the label once more, on its own, level
+        # and upright. A long line read upside down comes out as gibberish,
+        # and one on a crumpled label can be missed altogether. One extra
+        # OCR, for the few photos that would go to review anyway
+        closer, _ = label_blocks_in_reading_order(read_text_blocks(engine, close_up(image, label_blocks)))
+        closer_text = " ".join(block.text for block in closer)
+        closer_design = design_of(closer_text)
+        closer_label, closer_missing = closer_design.parse(closer_text)
+        closer_warnings = closer_design.warnings(closer_label, closer_missing, use_antal)
+        # Not when the two readings disagree: then neither is sure
+        agree = all(
+            not getattr(label, field)
+            or not getattr(closer_label, field)
+            or getattr(label, field) == getattr(closer_label, field)
+            for field in ("mk_ordrenr", "stand", "antal")
+        )
+        if agree and _unread(closer_warnings) < _unread(warnings):
+            debug_log(f"{image_path.name}: read again close up: {closer_text}")
+            text, design, label, warnings = closer_text, closer_design, closer_label, closer_warnings
+
     # The review window shows the photo turned the same way, so the
     # label is upright there too (and label_box matches it)
     record = Record(image_path, raw_text=text, label=label, design=design.name, photo_turn=turn)
-    if label_blocks is not blocks and label_blocks:
+    if found:
         record.label_box = label_box(label_blocks, image.size)
-    record.warnings = design.warnings(label, keywords_missing, use_antal)
+        if not turn and abs(upright_angle(label_blocks)) > 135:
+            left, top, right, bottom = record.label_box
+            record.photo_turn, record.label_box = 180, (1 - right, 1 - bottom, 1 - left, 1 - top)
+    record.warnings = warnings
     if not shop_lookup:
         if label.part:
             record.price = part_note(label.part)
@@ -81,6 +108,11 @@ def extract_label(
 
     _add_product(record, session, cache, cache_lock, choices)
     return record
+
+
+def _unread(warnings: list[Warning]) -> int:
+    """How much of the label couldn't be read."""
+    return sum(category in ("missing", "partial") for category, _ in warnings)
 
 
 def look_up_again(
@@ -137,4 +169,7 @@ def with_remembered_choice(
     remembered = remembered_candidate(session, cache, cache_lock, choice)
     if remembered is None:
         return candidates
+    for candidate in candidates:
+        if candidate.id == remembered.id:
+            remembered.right_number = candidate.right_number
     return [remembered] + [candidate for candidate in candidates if candidate.id != remembered.id]

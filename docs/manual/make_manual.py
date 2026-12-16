@@ -480,17 +480,18 @@ def build_story(export_rows):
             "Nummer og navn passer ikke sammen",
             "Nummeret på labelen hører til en anden vare på hjemmesiden end navnet. Ofte er "
             "nummeret skrevet forkert på labelen.",
-            "Kig på billedet, og vælg den vare, der passer til navn og farve.",
+            "Passer navnet præcist til én vare, er den valgt på forhånd, og det rigtige nummer er sat ind. "
+            "Kig på billedet, vælg evt. en anden vare, og godkend.",
         ],
         [
             "Er det den rigtige vare?",
             "Nummeret findes ikke på hjemmesiden (fx et leverandørnummer som <i>UE 45990201</i>), "
             "men varen er fundet via navnet.",
-            "Tjek, at forslaget passer. Klik på det, og godkend.",
+            "Tjek, at forslaget passer, og godkend. Er det ikke valgt på forhånd, så klik på det først.",
         ],
         [
             "Vælg den rigtige vare",
-            "Varen er fundet, men navnet passer ikke præcist (fx en tysk label).",
+            "Varen er fundet, men navnet passer ikke præcist (fx et ord, som hjemmesiden ikke bruger).",
             "Den udgave, nummeret hører til, står øverst. Tjek den, vælg den, og godkend.",
         ],
         [
@@ -847,7 +848,7 @@ def build_story(export_rows):
                         [
                             "Nummeret hører til én bestemt udgave (fx en farve), og <i>alle</i> ord på "
                             "labelen passer til den",
-                            "navnet passer ikke (fx en tysk label) → Gennemse",
+                            "navnet passer ikke (fx et ord, som hjemmesiden ikke bruger) → Gennemse",
                         ],
                         [
                             "Delvis vare (»1/2«, »2/2«): de samme krav",

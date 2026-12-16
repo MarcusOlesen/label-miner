@@ -42,12 +42,57 @@ def test_the_number_is_the_variants_sku():
     assert brown.varenavn == "Curve spisebordsstol Amiya Brun"
 
 
-def test_name_that_disagrees_with_the_sku_variant_is_reviewed():
-    """German label: "Rebel Dunkelbeige" isn't every word of "Rebel Mørk
-    Beige", so it is reviewed - with the number's variant first."""
+def test_a_german_label_gets_the_danish_product():
+    """The German shop's labels have the same item numbers, so only the name
+    has to be understood - the result is the Danish shop's."""
     result, warnings = look_up("100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige")
+    assert warnings == []
+    assert result.varenavn == "Lissabon 2 personers sofa Rebel Mørk Beige"
+    assert result.url.startswith("https://moebelkompagniet.dk/")
+
+
+def test_name_that_disagrees_with_the_sku_variant_is_reviewed():
+    """The label has a word the variant hasn't: reviewed, with the number's
+    variant first."""
+    result, warnings = look_up("100718", "Lissabon 2 personers sofa Rebel")
+    assert warnings == []
+    result, warnings = look_up("103284", "Nord spisebordsstol Himmelblå")
     assert result.price == "" and [category for category, _ in warnings] == ["variant"]
-    assert result.candidates[0].name == "Lissabon 2 personers sofa Rebel Mørk Beige"
+    assert result.candidates[0].name == "Nord spisebordsstol Taupe"
+
+
+def test_a_number_mistyped_as_another_colour_is_never_approved():
+    """The number says Taupe and the name Beige: the one with the label's
+    whole name is suggested, with its number, and the user decides."""
+    result, warnings = look_up("103284", "Nord spisebordsstol Beige")
+    assert result.varenavn == result.price == result.url == ""
+    assert [category for category, _ in warnings] == ["conflict"]
+    first, second = result.candidates[:2]
+    assert (first.name, first.likely, first.right_number) == ("Nord spisebordsstol Beige", True, first.sku)
+    assert (second.name, second.likely, second.right_number) == ("Nord spisebordsstol Taupe", False, "")
+    assert f"skal være {first.sku}" in warnings[0][1]
+
+
+def test_a_suppliers_number_is_not_called_mistyped():
+    result, warnings = look_up("UE 45990201", "Carno spisebord, Ø120")
+    assert [category for category, _ in warnings] == ["by_name"]
+    assert result.candidates[0].likely and result.candidates[0].right_number == ""
+
+
+@pytest.mark.parametrize(
+    ("number", "other", "slip"),
+    [
+        ("106839", "106836", True),  # a wrong digit
+        ("106389", "106839", True),  # two swapped
+        ("10683", "106839", True),  # one missing
+        ("1068399", "106839", True),  # one too many
+        ("106839", "106839", False),
+        ("106258", "101362", False),
+        ("906831", "106839", False),
+    ],
+)
+def test_one_slip_apart(number, other, slip):
+    assert shop._one_slip_apart(number, other) == shop._one_slip_apart(other, number) == slip
 
 
 def test_a_number_is_only_found_as_a_whole_sku():
@@ -152,8 +197,8 @@ def test_the_name_is_only_searched_for_when_the_number_is_not_enough():
     session = CountingSession()
     look_up("103284", "Nord spisebordsstol", session=session)
     assert session.asked == ["103284"]
-    look_up("100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige", session=session)
-    assert session.asked[1:] == ["100718", "lissabon 2 sitzer sofa rebel dunkelbeige"]
+    look_up("106258", "Manhattan chaiselong sofa, venstrevendt Sneak Grå/Beige", session=session)
+    assert session.asked[1:] == ["106258", "manhattan chaiselong sofa venstrevendt sneak grå beige"]
 
 
 def test_the_same_label_is_only_searched_for_once_an_hour(monkeypatch):
