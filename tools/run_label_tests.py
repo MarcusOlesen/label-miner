@@ -120,7 +120,7 @@ LABEL_ONLY_FIELDS = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "antal"
 class NoShop:
     """A webshop session that must never be used (see --labels-only)."""
 
-    def get(self, *args, **kwargs):
+    def post(self, *args, **kwargs):
         raise AssertionError("--labels-only must not ask the webshop")
 
 

@@ -10,6 +10,9 @@ MANUAL_NAME = "Label-Miner-Vejledning.pdf"
 
 # The webshop where products and prices are looked up (a Shopify store).
 SHOP_URL = "https://moebelkompagniet.dk"
+# Its Storefront API, which the shop has opened for these lookups without a
+# key. The date is the API's version: Shopify supports each for at least a year.
+SHOP_API_URL = "https://mobelkompagniet.myshopify.com/api/2026-10/graphql.json"
 
 SUPPORTED_EXTENSIONS = {".heic", ".heif", ".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 

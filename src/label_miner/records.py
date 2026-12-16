@@ -64,6 +64,8 @@ class ShopResult:
     compare_price: str = ""
     url: str = ""
     candidates: list[Candidate] = field(default_factory=list)
+    # True when the shop didn't answer, so nothing is known about the product
+    failed: bool = False
 
 
 # The fields the review window shows and the user can change
@@ -90,6 +92,9 @@ class Record:
     # None left means approved
     warnings: list[Warning] = field(default_factory=list)
     candidates: list[Candidate] = field(default_factory=list)
+    # True when the shop didn't answer (see ShopResult.failed): looked up
+    # again at the end of the batch
+    lookup_failed: bool = False
     # How the review window shows the photo: the rotation (degrees) that
     # turns a sideways label upright, and the label's area as fractions
     # (left, top, right, bottom) of the photo - None when it wasn't found

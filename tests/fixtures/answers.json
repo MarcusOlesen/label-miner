@@ -39,11 +39,12 @@
   "mk_ordrenr": "150170",
   "stand": "A",
   "shop": {
-   "handle": "leonora-spisebordsstol-armlaen-roget-egetrae",
-   "variant": 54946691088761
+   "handle": "leonora-spisebordsstol-armlaen-espresso-egetrae",
+   "variant": 66064798253324
   },
-  "expect": "auto",
-  "note": "handwritten '6stk'"
+  "expect": "review",
+  "note": "handwritten '6stk'",
+  "reason": "the shop has renamed the chair since the label was printed: Espresso, not Røget egetræ"
  },
  "24-9/IMG_0280.HEIC": {
   "mk_varenummer": "101385",
@@ -274,13 +275,11 @@
   "mk_ordrenr": "152973",
   "stand": "B",
   "antal": "1",
-  "shop": {
-   "handle": "plint-spisebord-inkl-tillaegsplade-200-250x100",
-   "variant": 54799961719161
-  },
-  "expect": "auto",
+  "shop": null,
+  "expect": "review",
   "design": "new",
-  "note": "sideways"
+  "note": "sideways",
+  "reason": "no longer on the shop (December 2026)"
  },
  "4-11/IMG_0981.JPG": {
   "mk_varenummer": "105672",
@@ -581,9 +580,11 @@
   "mk_ordrenr": "109170",
   "stand": "B",
   "antal": "1",
-  "shop": "unknown",
-  "expect": "review",
-  "reason": "part of an item, not on the recorded shop list",
+  "shop": {
+   "handle": "lyon-u-sofa-venstrevendt",
+   "variant": 49312405127505
+  },
+  "expect": "auto",
   "design": "new",
   "note": "the long item number is printed large, right under OUTLET · VARENR."
  },

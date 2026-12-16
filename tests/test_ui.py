@@ -199,7 +199,7 @@ def test_typed_number_fills_in_the_fields(review, dialogs, monkeypatch):
     window.entries["mk_varenummer"].insert(0, "106854")
     run_refresh(window, monkeypatch)
     assert window.entries["varenavn"].get() == "Oris sofabord, marmor emperador | Ø82"
-    assert window.entries["price"].get() == "1.999 kr (2.999 kr)"
+    assert window.entries["price"].get() == "2.699 kr"
     assert window.question_title.cget("text") == "Er det den rigtige vare?"
     rec = window.record
     window.confirm()  # the found product's link is saved with the fields
@@ -260,7 +260,7 @@ def test_a_failed_search_changes_nothing(review, dialogs, monkeypatch):
     window, app, record = review
 
     class NoInternet:
-        def get(self, *args, **kwargs):
+        def post(self, *args, **kwargs):
             raise ConnectionError("no internet")
 
     window.load_record(record("24-9/IMG_0302.HEIC"))
@@ -273,6 +273,28 @@ def test_a_failed_search_changes_nothing(review, dialogs, monkeypatch):
     assert window.read_fields() == {**fields, "mk_varenummer": fields["mk_varenummer"] + "9"}
     assert window.candidates == cards
     assert window.price_refresh_button.cget("text") == window.SEARCH_BUTTON_TEXT
+
+
+def test_searching_again_always_asks_the_shop(review, dialogs, monkeypatch):
+    """The shop isn't asked for a minute after a failure - but pressing the
+    button is the user asking, so it is never answered with the old failure."""
+    window, app, record = review
+    working = app.http_session
+
+    class NoInternet:
+        def post(self, *args, **kwargs):
+            raise ConnectionError("no internet")
+
+    window.load_record(record("4-11/IMG_0978.JPG"))
+    for key in ("mk_varenummer", "varenavn"):
+        window.entries[key].delete(0, tk.END)
+    window.entries["mk_varenummer"].insert(0, "103284")
+    app.http_session = NoInternet()
+    run_refresh(window, monkeypatch)
+    assert "no internet" in window.price_refresh_status.cget("text")
+    app.http_session = working  # the connection is back at once
+    run_refresh(window, monkeypatch)
+    assert window.entries["varenavn"].get() == "Nord spisebordsstol Taupe"
 
 
 def test_typed_number_fills_in_its_exact_variant(review, dialogs, monkeypatch):

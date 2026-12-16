@@ -49,7 +49,7 @@ DEMO = [
     ("24-9/IMG_0292.HEIC", "pick the right variant"),
     ("24-9/IMG_0268.HEIC", "auto"),
     ("24-9/IMG_0296.HEIC", "not on the webshop"),
-    ("24-9/IMG_0289.HEIC", "auto"),
+    ("4-11/IMG_0983.JPG", "auto"),
     ("24-9/IMG_0275.HEIC", "found via the name"),
     ("24-9/IMG_0280.HEIC", "auto"),
     ("24-9/IMG_0286.HEIC", "STAND missing"),

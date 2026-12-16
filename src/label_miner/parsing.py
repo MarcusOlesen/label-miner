@@ -14,12 +14,14 @@ PIPE_RE = re.compile(r"\s*\|\s*")
 # The number is either an MK item number, possibly marked as only part of
 # the item ("101338_1/2"), or a supplier code ("UE 45990201", "LI 600200049",
 # "AY H000017492", "VN 19987-330" - the "-330" belongs to the code, it is
-# not the separator before the name). Supplier codes need 7+ digits or a
-# dash, so stray capitals from box print in front of an MK number ("OM
-# 103490") aren't taken for one.
+# not the separator before the name - and "T1 T-LIS-C-R-DT19"). Supplier codes
+# need 7+ digits or a dash, so stray capitals from box print in front of an MK
+# number ("OM 103490") aren't taken for one.
 LABEL_NUMBER_RE = re.compile(
     r"(?<![\w#])(?P<number>"
     r"[A-Z]{2} ?(?:[A-Z]?\d{7,}|\d{4,}-\d+)"
+    # Ends before a word ("...-DT19-Lissabon"), and can be part of an item too
+    r"|T\d ?T(?:-[A-Z\d]+(?![a-zæøå])){2,}(?:_\d+/\d+)?"
     r"|\d{5,6}(?:_\d+/\d+)?"
     r")(?!\d)\s*(?:,|-(?!\d))?"
 )

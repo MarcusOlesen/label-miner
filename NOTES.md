@@ -25,9 +25,9 @@ One batch, start to finish:
 4. **Parsing** (`designs.py`, `parsing.py`). The text is split into item number, product name, order number,
    STAND (A, B or C) and, on the new design, Antal. It handles MK numbers, parts of an item
    (`101338_1/2`), supplier codes (`UE 45990201`) and a few OCR slips that are safe to undo.
-5. **Webshop lookup** (`shop.py`). The Shopify store's whole catalogue (moebelkompagniet.dk,
-   about 730 products in three requests) is downloaded once per batch, and each label is matched
-   against it locally. A price is filled in only when it is certain: the item number is the SKU of
+5. **Webshop lookup** (`shop.py`). Each label is looked up through the Shopify store's
+   Storefront API (moebelkompagniet.dk): by its number, and by its name when the number doesn't
+   settle it. A price is filled in only when it is certain: the item number is the SKU of
    a variant, and every word of the label's name is in that variant's name. Parts of an item never get a price. Anything else becomes a question
    with candidate products.
 6. **Review** (`review.py`, `ui/review_window.py`). Each doubtful label gets one plain question,
@@ -87,8 +87,9 @@ only fills in the fields, like picking a card, and the record is written on "God
 
 ### Webshop rate limit
 
-Done on 17 November 2026: the app downloads the whole catalogue
-once per batch instead of searching, so a batch makes three requests instead of hundreds.
+Done on 16 December 2026: the shop has opened its Storefront API
+for the app, which looks up each label there with one or two searches. (From 17 November the app
+downloaded the whole catalogue from the public product list, which the shop has since closed.)
 
 8. The shop allows a burst and then about one search a minute (comment in `shop.py:91`). There is
    no throttling, no retry and no cache between runs. Once the limit is hit, every remaining photo

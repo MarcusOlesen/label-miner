@@ -43,7 +43,7 @@ OUT_DIR = demo_data.BUILD / "Øvelse"
 PHOTOS = [
     "24-9/IMG_0276.HEIC",
     "24-9/IMG_0268.HEIC",
-    "24-9/IMG_0289.HEIC",
+    "4-11/IMG_0983.JPG",
     "24-9/IMG_0280.HEIC",
     "15-9/IMG_9164.HEIC",  # sideways - turned automatically
     "15-9/IMG_9167.HEIC",  # number and name disagree

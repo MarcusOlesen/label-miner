@@ -1,13 +1,25 @@
 # Changelog
 
 ## Unreleased
+- The webshop lookup works again. The shop has closed the public product list the app downloaded,
+  and opened its Storefront API for it instead, without a key. Each label is now looked up there:
+  one search for the number, and one for the name only when the number doesn't settle it. The
+  matching rules are the same. An answer is reused for an hour; a busy shop or a lost connection is
+  tried again after 2 and 8 seconds, and then left alone for a minute. When the shop refuses, the
+  message gives the error code (e.g. "HTTP 403"), which the shop has asked for.
+- Labels the shop didn't answer for are looked up once more when the whole batch is read, so a
+  short break in the connection doesn't leave them all for the user. "Søg på hjemmesiden igen" and
+  "Læs billedet igen" always ask the shop, also right after a failure.
+- Item numbers like "T1 T-LIS-C-R-DT19" (some Lissabon sofas) are read from the label; before, they
+  ended up in the product name.
+- The test photos' webshop answers are recorded again from the new API. Since November the shop has
+  renamed one of the products and removed another, so those two labels now go to review, and a part
+  of a sofa that wasn't in the old recording is now confirmed.
 - Fix: a line break inside a field - for example a product name copied from the webshop's page
   and pasted into the review window - split the row in two when "Kopiér resultat" was pasted into
   Google Sheets: the rest of the name landed in column A and every column after it moved one to
   the left. Fields now turn a pasted line break or tab into a space, and every cell of the export
   is kept on one line whatever its source.
-- The pause between the pages of the shop's product list is a random 1.5-3.5 seconds instead of
-  exactly two, so the downloads don't arrive at a fixed rhythm.
 - The settings are a page of the main window instead of a window of their own: the ⚙ on the start
   screen shows them in place, and the back arrow (or Esc) returns.
 - New setting, "Slå varer op på hjemmesiden automatisk" (on): off, the webshop isn't asked while the

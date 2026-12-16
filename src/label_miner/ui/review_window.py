@@ -13,7 +13,7 @@ from ..config import COLOR_APPROVE, COLOR_APPROVE_ACTIVE, COLOR_MUTED, COLOR_OK,
 from ..parsing import VALID_STANDS, WHITESPACE_RE, item_part, part_note
 from ..pipeline import with_remembered_choice
 from ..review import review_question
-from ..shop import SHOP_WARNING_CATEGORIES, format_combined_price, look_up_product
+from ..shop import SHOP_WARNING_CATEGORIES, forget_failure, format_combined_price, look_up_product
 from ..util import debug_log
 from .theme import open_manual, set_window_icon, shade_color, theme_colors
 
@@ -639,6 +639,7 @@ class ReviewWindow:
         ).start()
 
     def _refresh_price_in_background(self, target_record, fields):
+        forget_failure(self.app.price_cache, self.app.price_cache_lock)
         shop_result, shop_warnings = look_up_product(
             self.app.http_session,
             self.app.price_cache,

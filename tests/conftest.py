@@ -90,8 +90,8 @@ def own_settings_file(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_waiting_for_the_shop(monkeypatch):
-    """The catalogue download pauses between pages and when the shop is
-    busy (see shop.download_catalogue); the tests note the pauses instead."""
+    """A lookup pauses before it asks a busy shop again (see
+    shop.RETRY_WAITS); the tests note the pauses instead."""
     from label_miner import shop
 
     waits = []

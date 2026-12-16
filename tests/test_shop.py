@@ -1,8 +1,9 @@
-"""The webshop lookup, on the recorded catalogue (see shop.Catalogue)."""
+"""The webshop lookup, on the recorded answers of the shop's API."""
 
 import threading
 
 import pytest
+import requests
 
 from conftest import FIXTURES
 from harness import CachedSession, CachedSessionWithoutSkus, _Response
@@ -21,7 +22,7 @@ def test_number_only_with_one_variant_fills_in_the_product():
     price and link are filled in - with a warning, so the user confirms it."""
     result, warnings = look_up("106854")
     assert result.varenavn == "Oris sofabord, marmor emperador | Ø82"
-    assert (result.price, result.compare_price) == ("1.999 kr", "2.999 kr")
+    assert (result.price, result.compare_price) == ("2.699 kr", "")
     assert "/products/oris-sofabord-marmor-emperador-o82?variant=56390611075449" in result.url
     assert [category for category, _ in warnings] == ["by_number"]
     assert review_question(warnings)["title"] == "Er det den rigtige vare?"
@@ -90,136 +91,165 @@ def test_number_with_name_still_needs_every_word_of_the_name():
     assert len(result.candidates) == 2
 
 
-class TooManyRequests:
-    def get(self, url, params=None, headers=None, timeout=None):
-        return _Response(429, None)
+class Refusing:
+    """A webshop that answers every lookup with the same refusal."""
+
+    def __init__(self, status, payload=None):
+        self.status, self.payload, self.requests = status, payload, 0
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.requests += 1
+        return _Response(self.status, self.payload)
 
 
 @pytest.mark.parametrize("name", ["", "Nord spisebordsstol"])
-def test_too_many_searches_says_so(name):
-    result, warnings = look_up("103284", name, session=TooManyRequests())
+@pytest.mark.parametrize("status", [429, 430])
+def test_too_many_searches_says_so(name, status):
+    result, warnings = look_up("103284", name, session=Refusing(status))
     assert result.candidates == [] and result.price == ""
     [(category, message)] = warnings
     assert category == "shop"
     assert "for mange søgninger" in message and "Vent et minut" in message
+    assert f"HTTP {status}" in message
+
+
+def test_a_refusal_gives_its_code_and_is_not_repeated():
+    """The shop asked for the code if lookups are ever refused again."""
+    session = Refusing(403)
+    _, [(category, message)] = look_up("103284", session=session)
+    assert category == "shop" and "HTTP 403" in message
+    assert session.requests == 1
+
+
+def test_errors_answered_with_http_200_are_errors():
+    """The API answers a query it can't run with HTTP 200 and "errors":
+    that must not look like a product the shop doesn't have."""
+    for code, tries in [("undefinedField", 1), ("THROTTLED", 1 + len(shop.RETRY_WAITS))]:
+        session = Refusing(200, {"errors": [{"message": "No", "extensions": {"code": code}}]})
+        _, [(category, message)] = look_up("103284", session=session)
+        assert category == "shop" and code in message
+        assert session.requests == tries
 
 
 class CountingSession(CachedSession):
-    """The recorded catalogue, counting the requests; fails while ``failing``."""
+    """The recorded shop, noting what is asked; answers with ``failure``
+    (a status, or an exception) while that is set."""
 
-    def __init__(self):
+    def __init__(self, failure=None):
         super().__init__(FIXTURES / "shop")
-        self.requests, self.failing = 0, False
+        self.asked, self.failure = [], failure
 
-    def get(self, url, params=None, headers=None, timeout=None):
-        self.requests += 1
-        if self.failing:
-            return _Response(429, None)
-        return super().get(url, params, headers, timeout)
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.asked.append(json["variables"].get("text"))
+        if isinstance(self.failure, Exception):
+            raise self.failure
+        if self.failure:
+            return _Response(self.failure, None)
+        return super().post(url, json, headers, timeout)
 
 
-def test_the_catalogue_is_downloaded_once_per_batch():
+def test_the_name_is_only_searched_for_when_the_number_is_not_enough():
+    session = CountingSession()
+    look_up("103284", "Nord spisebordsstol", session=session)
+    assert session.asked == ["103284"]
+    look_up("100718", "Lissabon 2-Sitzer-Sofa Rebel Dunkelbeige", session=session)
+    assert session.asked[1:] == ["100718", "lissabon 2 sitzer sofa rebel dunkelbeige"]
+
+
+def test_the_same_label_is_only_searched_for_once_an_hour(monkeypatch):
+    """Several photos of one item make one search - but a batch reviewed
+    hours later still gets today's prices."""
+    now = [1000.0]
+    monkeypatch.setattr(shop.time, "monotonic", lambda: now[0])
     session, cache, lock = CountingSession(), {}, threading.Lock()
-    for number, name in [("106854", ""), ("103284", "Nord spisebordsstol"), ("", "Como puf")]:
-        look_up_product(session, cache, lock, number, name)
-    assert session.requests == 1  # the recorded shop fits on one page
+    look_up_product(session, cache, lock, "106854", "")
+    now[0] += shop.ANSWER_MAX_AGE - 1
+    look_up_product(session, cache, lock, "106854", "")
+    assert len(session.asked) == 1
+    now[0] += 2
+    look_up_product(session, cache, lock, "106854", "")
+    assert len(session.asked) == 2
 
 
-def test_a_failed_download_is_not_retried_for_a_minute(monkeypatch):
+@pytest.mark.parametrize("failure", [429, 503, requests.ConnectionError("no internet")])
+def test_a_shop_that_does_not_answer_is_left_alone_for_a_minute(monkeypatch, failure):
     """A blocked or offline shop isn't asked again for every label."""
     now = [1000.0]
     monkeypatch.setattr(shop.time, "monotonic", lambda: now[0])
-    session, cache, lock = CountingSession(), {}, threading.Lock()
-    session.failing = True
-    for _ in range(5):
-        _, warnings = look_up_product(session, cache, lock, "106854", "")
+    session, cache, lock = CountingSession(failure), {}, threading.Lock()
+    for number in ("106854", "103284", "100718"):
+        _, warnings = look_up_product(session, cache, lock, number, "")
         assert [category for category, _ in warnings] == ["shop"]
-    tries = 1 + len(shop.CATALOGUE_BUSY_WAITS)  # asked again after each wait, then given up
-    assert session.requests == tries
-    session.failing = False
-    now[0] += shop.CATALOGUE_RETRY_AFTER + 1
-    result, warnings = look_up_product(session, cache, lock, "106854", "")
-    assert result.price and session.requests == tries + 1
+    tries = 1 + len(shop.RETRY_WAITS)  # asked again after each wait, then given up
+    assert len(session.asked) == tries
+    session.failure = None
+    now[0] += shop.RETRY_AFTER + 1
+    result, _ = look_up_product(session, cache, lock, "106854", "")
+    assert result.price and len(session.asked) == tries + 1
 
 
-def test_a_busy_shop_is_asked_again_after_a_pause(no_waiting_for_the_shop):
-    """Refused once (too many requests): the download waits and asks again,
-    instead of failing the whole batch."""
-    session, cache, lock = CountingSession(), {}, threading.Lock()
-    session.failing = True
-    real_get = session.get
+@pytest.mark.parametrize("failure", [429, 503, requests.Timeout("too slow")])
+def test_a_busy_shop_is_asked_again_after_a_pause(no_waiting_for_the_shop, failure):
+    session = CountingSession(failure)
+    real_post = session.post
 
     def busy_once(*args, **kwargs):
-        response = real_get(*args, **kwargs)
-        session.failing = False
-        return response
+        try:
+            return real_post(*args, **kwargs)
+        finally:
+            session.failure = None
 
-    session.get = busy_once
-    result, warnings = look_up_product(
-        session, cache, lock, "106854", "Oris sofabord, marmor emperador | Ø82"
-    )
+    session.post = busy_once
+    result, warnings = look_up("106854", "Oris sofabord, marmor emperador | Ø82", session=session)
     assert result.price and warnings == []
-    assert session.requests == 2
-    assert no_waiting_for_the_shop == [shop.CATALOGUE_BUSY_WAITS[0]]
+    assert len(session.asked) == 2
+    assert no_waiting_for_the_shop == [shop.RETRY_WAITS[0]]
 
 
-def test_the_pages_are_asked_for_with_a_pause_between(no_waiting_for_the_shop, monkeypatch):
-    """A whole shop is several pages; asked for back to back, the shop
-    refuses the later ones."""
-    monkeypatch.setattr(shop, "CATALOGUE_PAGE_SIZE", 40)  # the recorded 85 products: three pages
-
-    class Paged:
-        products = (
-            CachedSession(FIXTURES / "shop")
-            .get(f"{shop.SHOP_URL}/products.json", {"limit": 250, "page": 1})
-            .payload["products"]
-        )
-
-        def get(self, url, params=None, headers=None, timeout=None):
-            start = (params["page"] - 1) * params["limit"]
-            return _Response(200, {"products": self.products[start : start + params["limit"]]})
-
-    catalogue = shop.download_catalogue(Paged())
-    assert len(catalogue.products) == 85
-    # A random pause in the range before each later page, not the same every time
-    low, high = shop.CATALOGUE_PAGE_PAUSE
-    assert len(no_waiting_for_the_shop) == 2
-    assert all(low <= pause <= high for pause in no_waiting_for_the_shop)
-    assert len(set(no_waiting_for_the_shop)) == 2
+def _variants(numbers, more):
+    nodes = [
+        {"id": f"gid://shopify/ProductVariant/{n}", "sku": str(n), "title": f"Farve {n}",
+         "price": {"amount": "5599.0"}, "compareAtPrice": None, "image": None}
+        for n in numbers
+    ]  # fmt: skip
+    return {"pageInfo": {"hasNextPage": more, "endCursor": f"after {numbers[-1]}"}, "nodes": nodes}
 
 
-def test_the_catalogue_is_downloaded_again_when_an_hour_old(monkeypatch):
-    """A batch reviewed hours later still gets today's prices."""
-    now = [1000.0]
-    monkeypatch.setattr(shop.time, "monotonic", lambda: now[0])
-    session, cache, lock = CountingSession(), {}, threading.Lock()
-    look_up_product(session, cache, lock, "106854", "")
-    now[0] += shop.CATALOGUE_MAX_AGE - 1
-    look_up_product(session, cache, lock, "106854", "")
-    assert session.requests == 1
-    now[0] += 2
-    look_up_product(session, cache, lock, "106854", "")
-    assert session.requests == 2
+def test_a_variant_past_the_first_page_is_found():
+    """A product with more variants than one request gives."""
+    asked = []
+
+    class ManyVariants:
+        def post(self, url, json=None, headers=None, timeout=None):
+            asked.append(json["variables"])
+            if "after" in json["variables"]:
+                last = json["variables"]["after"] == "after 2"
+                data = {"product": {"variants": _variants([3] if last else [2], not last)}}
+            else:
+                url = f"{shop_url}/products/sofa"
+                sofa = {
+                    "id": "sofa-id",
+                    "title": "Sofa",
+                    "onlineStoreUrl": url,
+                    "variants": _variants([1], True),
+                }
+                data = {"search": {"nodes": [sofa]}}
+            return _Response(200, {"data": data})
+
+    shop_url = "https://moebelkompagniet.dk"
+    result, _ = look_up("3", "Sofa", session=ManyVariants())
+    assert (result.varenavn, result.price, result.compare_price) == ("Sofa Farve 3", "5.599 kr", "")
+    assert result.url == f"{shop_url}/products/sofa?variant=3"
+    assert asked[1:] == [{"id": "sofa-id", "after": "after 1"}, {"id": "sofa-id", "after": "after 2"}]
 
 
-def test_the_download_says_how_it_goes(no_waiting_for_the_shop):
-    """What the status line shows while the catalogue downloads, including
-    a wait for a busy shop."""
-    session, cache, lock = CountingSession(), {}, threading.Lock()
-    session.failing = True
-    real_get = session.get
+def test_a_product_without_a_page_on_the_webshop_is_left_out():
+    class Hidden(CachedSession):
+        def post(self, *args, **kwargs):
+            response = super().post(*args, **kwargs)
+            for product in response.payload["data"]["search"]["nodes"]:
+                product["onlineStoreUrl"] = None
+            return response
 
-    def busy_once(*args, **kwargs):
-        response = real_get(*args, **kwargs)
-        session.failing = False
-        return response
-
-    session.get = busy_once
-    reports = []
-    assert shop.prefetch_catalogue(session, cache, lock, reports.append)
-    assert reports == [
-        "Henter hjemmesidens varer (0 indtil videre)…",
-        f"Hjemmesiden har travlt – prøver igen om {shop.CATALOGUE_BUSY_WAITS[0]} sekunder…",
-    ]
-    result, _ = look_up_product(session, cache, lock, "106854", "Oris sofabord, marmor emperador | Ø82")
-    assert result.price and session.requests == 2  # the lookup used the downloaded catalogue
+    result, warnings = look_up("106854", session=Hidden(FIXTURES / "shop"))
+    assert result.url == "" and [category for category, _ in warnings] == ["not_found"]

@@ -1,12 +1,10 @@
 """Finding a label's product on the webshop.
 
-The shop is a Shopify store. Its search allows a short burst and then only
-about one search a minute, which a batch of 15-40 labels ran into with
-several searches per label. So the app doesn't search: it downloads the
-shop's whole catalogue from Shopify's public product list
-(``/products.json``, 250 products per request - three requests for the
-whole shop in November 2026) and finds every label's product in it on this
-PC (see Catalogue).
+The shop is a Shopify store. Products are looked up through its Storefront
+API (see SHOP_API_URL), which the shop has opened for this without a key:
+one search for the label's number, and one for its name only when the
+number alone doesn't settle it. The public product list (``/products.json``)
+is closed to programs and must not be used.
 
 The strategy is built around one rule: a price is only filled in when it is
 certain. The product is found by the label's number, the SKU of one exact
@@ -16,13 +14,15 @@ products offered as choices.
 """
 
 import difflib
-import random
+import functools
 import re
 import time
 from dataclasses import replace
 from threading import Lock
 
-from .config import SHOP_URL
+import requests
+
+from .config import APP_VERSION, SHOP_API_URL
 from .parsing import PART_PREFIX_RE, PART_SUFFIX_RE, STK_TAG_RE
 from .records import Candidate, Product, ShopResult, Warning
 from .util import debug_log
@@ -45,6 +45,7 @@ def name_tokens(name: str) -> list[str]:
     return [token for token in re.split(r"[^\w]+", name.casefold()) if token]
 
 
+@functools.lru_cache(maxsize=100_000)
 def _tokens_match(label_token: str, shop_token: str) -> bool:
     """Exact match, or a match despite one of two OCR slips:
     - a "|" read as "1"/"I"/"l" and glued onto the next word
@@ -73,57 +74,65 @@ def token_coverage(tokens: list[str], other_tokens: list[str]) -> float:
     return found / len(tokens)
 
 
-def _format_shop_price(value) -> str:
-    """A Shopify price as Danish text: 1699900 (øre) or "16999.00" (kroner) -> "16.999 kr"."""
-    if value in (None, ""):
+def _format_shop_price(money: dict | None) -> str:
+    """A price from the API as Danish text: {"amount": "16999.0"} -> "16.999 kr"."""
+    if not money:
         return ""
     try:
-        amount = float(value)
-    except (TypeError, ValueError):
+        amount = float(money["amount"])
+    except (KeyError, TypeError, ValueError):
         return ""
-    # The product list has kroner as strings; integers are øre (as product .js gives them).
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        amount /= 100
     if amount.is_integer():
         return f"{int(amount):,}".replace(",", ".") + " kr"
     return f"{amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " kr"
 
 
-class ShopBusyError(Exception):
-    """The webshop refused the request: too many in a short time (HTTP 429)."""
+# ---- Asking the shop ---------------------------------------------------------
+
+# Products a search returns. The shop's search puts the best matches first
+# but also returns products with only some of the words, so the right one is
+# near the top, not always at it
+SEARCH_PRODUCTS = 20
+# An answer is used again for this long - several photos of one item make one
+# search - and a batch reviewed hours later still gets today's prices (seconds)
+ANSWER_MAX_AGE = 60 * 60
+# When the shop is busy or can't be reached, these waits before asking again
+RETRY_WAITS = (2, 8)
+# After giving up, the next attempt waits this long - so a blocked or offline
+# shop isn't asked again for every label (seconds)
+RETRY_AFTER = 60
+
+# 250 variants is Shopify's most per request. The sofas have 60-70, and
+# _all_variants fetches the rest of a product that has more. The whole search
+# costs about 300 of the 1000 a request without a key may cost.
+_VARIANTS = """
+    pageInfo { hasNextPage endCursor }
+    nodes { id sku title price { amount } compareAtPrice { amount } image { url } }
+"""
+_PRODUCT = "id title onlineStoreUrl variants(first: 250) {" + _VARIANTS + "}"
+SEARCH_QUERY = (
+    """query ($text: String!, $first: Int!) {
+  search(query: $text, first: $first, types: PRODUCT, unavailableProducts: SHOW) {
+    nodes { ... on Product { """
+    + _PRODUCT
+    + """ } }
+  }
+}"""
+)
+PRODUCT_QUERY = "query ($handle: String!) { product(handle: $handle) { " + _PRODUCT + " } }"
+MORE_VARIANTS_QUERY = (
+    "query ($id: ID!, $after: String!) { product(id: $id) { variants(first: 250, after: $after) {"
+    + _VARIANTS
+    + "} } }"
+)
 
 
-def _get_json(session, url, params=None):
-    response = session.get(url, params=params, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
-    if response.status_code == 429:
-        # Waiting here would stall the batch, so it says what happened and how
-        # to fix it; the failure is only kept for a minute (see _catalogue).
-        raise ShopBusyError(
-            "hjemmesiden har fået for mange søgninger på kort tid. Vent et minut, "
-            'og tryk "Søg på hjemmesiden igen".'
-        )
-    response.raise_for_status()
-    return response.json()
+class ShopError(Exception):
+    """The webshop didn't answer the lookup. The message is shown to the user."""
 
 
-# ---- The catalogue -----------------------------------------------------------
-
-# Products per request: Shopify's most
-CATALOGUE_PAGE_SIZE = 250
-# A safety stop: the whole shop was 3 pages in November 2026
-CATALOGUE_MAX_PAGES = 100
-# Downloaded again after this long, so a batch reviewed hours later still
-# gets today's prices (seconds)
-CATALOGUE_MAX_AGE = 60 * 60
-# After a failed download, the next attempt waits this long - so a blocked
-# or offline shop isn't asked again for every label (seconds)
-CATALOGUE_RETRY_AFTER = 60
-# The product list also refuses requests that come too fast (HTTP 429): a
-# pause between its pages, and when refused, these waits before asking again
-# - once per batch, so waiting is better than failing (seconds). The pause is
-# a random length in this range, so the pages don't arrive like clockwork
-CATALOGUE_PAGE_PAUSE = (1.5, 3.5)
-CATALOGUE_BUSY_WAITS = (5, 15, 30)
+class ShopBusyError(ShopError):
+    """The webshop is busy or refuses for now: worth asking again."""
 
 
 def _wait(seconds: float) -> None:
@@ -131,160 +140,73 @@ def _wait(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def _compact(code: str) -> str:
-    return " ".join(code.split()).casefold()
-
-
-class Catalogue:
-    """Every product on the webshop, with a candidate per variant, and the
-    two ways a label finds one: by its number (a variant's SKU) and by its
-    name (every word of it in the variant's name)."""
-
-    def __init__(self, products: list[Product], downloaded_at: float):
-        self.products = products
-        self.downloaded_at = downloaded_at  # time.monotonic()
-        self._by_handle = {product.url.rsplit("/", 1)[-1]: product for product in products}
-        # The shop's SKU is the item number of one exact variant (colour,
-        # size); no two variants share one
-        self._by_sku = {}
-        # (product, candidate, name tokens) per variant, and for every word
-        # in those names the variants that have it
-        self._entries = []
-        self._words = {}
-        for product in products:
-            for candidate in product.candidates:
-                if candidate.sku:
-                    self._by_sku.setdefault(_compact(candidate.sku), (product, candidate))
-                tokens = name_tokens(candidate.name)
-                for word in set(tokens):
-                    self._words.setdefault(word, set()).add(len(self._entries))
-                self._entries.append((product, candidate, tokens))
-        # A label word -> the variants with a word that matches it (see _tokens_match)
-        self._matching = {}
-
-    def product(self, handle: str) -> Product | None:
-        return self._by_handle.get(handle)
-
-    def variant_with_sku(self, item_number: str) -> tuple[Product, Candidate] | None:
-        """The product and variant whose SKU is the label's item number."""
-        return self._by_sku.get(_compact(item_number))
-
-    def _variants_matching(self, label_token: str) -> set[int]:
-        if label_token not in self._matching:
-            self._matching[label_token] = set().union(
-                *(variants for word, variants in self._words.items() if _tokens_match(label_token, word))
-            )
-        return self._matching[label_token]
-
-    def candidates_with_name(self, label_tokens: list[str], exclude_url: str = "") -> list[Candidate]:
-        """The variants that contain every word of the label's name (numbers,
-        sizes and the model name included), best fit first: a near miss
-        (Bali -> Cali, Siesta 140x200 -> Siesta 200x300) must never be
-        offered. Leaves out the variants of the product at exclude_url."""
-        if not label_tokens:
-            return []
-        found = []
-        for index in set.intersection(*(self._variants_matching(token) for token in label_tokens)):
-            product, candidate, tokens = self._entries[index]
-            if product.url != exclude_url:
-                found.append((token_coverage(tokens, label_tokens), index, candidate))
-        found.sort(key=lambda entry: (-entry[0], entry[1]))
-        return [candidate for _, _, candidate in found]
-
-
-def download_catalogue(session, report=None) -> Catalogue:
-    """The whole shop, from Shopify's public product list: a few requests
-    in a row, with a pause between them, rather than several searches for
-    every label. ``report(text)``, if given, is told how far it has come,
-    in Danish - so a wait for a busy shop doesn't look like a frozen
-    window."""
-    report = report or (lambda text: None)
-    products = []
-    for page in range(1, CATALOGUE_MAX_PAGES + 1):
-        if page > 1:
-            _wait(random.uniform(*CATALOGUE_PAGE_PAUSE))
-        report(f"Henter hjemmesidens varer ({len(products)} indtil videre)…")
-        data = _get_catalogue_page(session, page, report)
-        page_products = data.get("products") or []
-        for product_data in page_products:
-            handle = product_data.get("handle")
-            if not handle:
-                continue
-            title = (product_data.get("title") or "").strip()
-            url = f"{SHOP_URL}/products/{handle}"
-            products.append(Product(title, url, _variant_candidates(title, url, product_data)))
-        if len(page_products) < CATALOGUE_PAGE_SIZE:
-            break
-    return Catalogue(products, time.monotonic())
-
-
-def _get_catalogue_page(session, page: int, report) -> dict:
-    """One page of the product list - asked again after a pause when the
-    shop is busy (see CATALOGUE_BUSY_WAITS), before giving up."""
-    params = {"limit": CATALOGUE_PAGE_SIZE, "page": page}
-    for wait in CATALOGUE_BUSY_WAITS:
-        try:
-            return _get_json(session, f"{SHOP_URL}/products.json", params)
-        except ShopBusyError:
-            debug_log(f"The shop is busy (page {page} of its products): asking again in {wait} s")
-            report(f"Hjemmesiden har travlt – prøver igen om {wait} sekunder…")
-            _wait(wait)
-    return _get_json(session, f"{SHOP_URL}/products.json", params)
-
-
-def prefetch_catalogue(session, cache: dict, cache_lock: Lock, report=None) -> bool:
-    """Download the catalogue now, at the start of a batch, saying how it
-    goes (see download_catalogue) - rather than silently, inside the first
-    lookup. The lookups then use it. Returns whether it worked; a failure
-    is the lookups' to report, label by label."""
-    try:
-        _catalogue(session, cache, cache_lock, report)
-    except Exception as error:
-        debug_log(f"Could not download the catalogue: {error}")
-        return False
-    return True
-
-
-def _catalogue(session, cache: dict, cache_lock: Lock, report=None) -> Catalogue:
-    """The batch's catalogue: downloaded by the first lookup that needs it
-    (the others wait for it), and again once it is CATALOGUE_MAX_AGE old.
-
-    cache_lock guards the cache dict, as several photos are looked up at
-    the same time (see OCR_WORKERS). A failed download is remembered for
-    CATALOGUE_RETRY_AFTER, and every lookup until then fails the same way."""
-    with cache_lock:
-        catalogue = cache.get("catalogue")
-        if catalogue is not None and time.monotonic() - catalogue.downloaded_at < CATALOGUE_MAX_AGE:
-            return catalogue
-        failure = cache.get("catalogue_failure")
-        if failure is not None and time.monotonic() - failure[0] < CATALOGUE_RETRY_AFTER:
-            raise failure[1]
-        try:
-            catalogue = download_catalogue(session, report)
-        except Exception as error:
-            cache["catalogue_failure"] = (time.monotonic(), error)
-            raise
-        cache["catalogue"] = catalogue
-        cache.pop("catalogue_failure", None)
-        return catalogue
-
-
-def _absolute_image_url(image) -> str:
-    """Shopify gives images as "//cdn..." strings or {"src": ...} dicts."""
-    source = image.get("src") if isinstance(image, dict) else image
-    if not source:
-        return ""
-    return f"https:{source}" if source.startswith("//") else source
-
-
-def _variant_candidates(product_title: str, product_url: str, product_data: dict) -> list[Candidate]:
-    """One candidate per variant of a product (or one for a product without
-    variants). The same shape is used for automatic matching and for the
-    review window's choices."""
-    product_image = _absolute_image_url(
-        product_data.get("featured_image") or (product_data.get("images") or [None])[0]
+def _ask_once(session, query: str, variables: dict) -> dict:
+    response = session.post(
+        SHOP_API_URL,
+        json={"query": query, "variables": variables},
+        headers={"User-Agent": f"Label-Miner/{APP_VERSION}"},
+        timeout=15,
     )
-    variants = product_data.get("variants") or [{}]
+    status = response.status_code
+    # 430 is Shopify's own "too many requests"
+    if status in (429, 430):
+        raise ShopBusyError(
+            f"hjemmesiden har fået for mange søgninger på kort tid (HTTP {status}). Vent et minut, "
+            'og tryk "Søg på hjemmesiden igen".'
+        )
+    if status >= 500:
+        raise ShopBusyError(f"hjemmesiden svarer ikke lige nu (HTTP {status})")
+    if status >= 400:
+        raise ShopError(f"hjemmesiden afviste opslaget (HTTP {status})")
+    answer = response.json()
+    # A query the API can't run is answered with HTTP 200 and "errors"
+    if answer.get("errors"):
+        error = answer["errors"][0]
+        code = (error.get("extensions") or {}).get("code", "")
+        kind = ShopBusyError if code == "THROTTLED" else ShopError
+        raise kind(f"hjemmesiden afviste opslaget ({code or error.get('message')})")
+    return answer["data"]
+
+
+def _ask(session, query: str, variables: dict) -> dict:
+    """Ask the shop's Storefront API - again after a pause when the shop is
+    busy or the connection fails (see RETRY_WAITS), before giving up."""
+    for wait in RETRY_WAITS:
+        try:
+            return _ask_once(session, query, variables)
+        except (ShopBusyError, requests.ConnectionError, requests.Timeout) as error:
+            debug_log(f"The shop didn't answer ({error}): asking again in {wait} s")
+            _wait(wait)
+    return _ask_once(session, query, variables)
+
+
+def _all_variants(session, product_data: dict) -> list[dict]:
+    """A product's variants, with the pages after the first 250 fetched."""
+    page = product_data["variants"]
+    variants = list(page["nodes"])
+    while page["pageInfo"]["hasNextPage"]:
+        variables = {"id": product_data["id"], "after": page["pageInfo"]["endCursor"]}
+        product = _ask(session, MORE_VARIANTS_QUERY, variables)["product"]
+        if product is None:
+            break
+        page = product["variants"]
+        variants += page["nodes"]
+    return variants
+
+
+def _product(session, product_data: dict) -> Product | None:
+    """A product with a candidate per variant - None when it has no page on
+    the webshop."""
+    url = (product_data.get("onlineStoreUrl") or "").split("?")[0]
+    if not url:
+        return None
+    title = (product_data.get("title") or "").strip()
+    return Product(title, url, _variant_candidates(title, url, _all_variants(session, product_data)))
+
+
+def _variant_candidates(product_title: str, product_url: str, variants: list[dict]) -> list[Candidate]:
+    """One candidate per variant of a product. The same shape is used for
+    automatic matching and for the review window's choices."""
     candidates = []
     for variant in variants:
         variant_title = (variant.get("title") or "").strip()
@@ -292,28 +214,106 @@ def _variant_candidates(product_title: str, product_url: str, product_data: dict
             name = product_title
         else:
             name = f"{product_title} {variant_title}"
+        # "gid://shopify/ProductVariant/54932797653369": the number is the
+        # one in the shop's links, and in the remembered choices
+        variant_id = int(variant["id"].rsplit("/", 1)[-1])
         candidates.append(
             Candidate(
                 name=name,
-                price=_format_shop_price(variant.get("price", product_data.get("price"))),
-                compare_price=_format_shop_price(
-                    variant.get("compare_at_price", product_data.get("compare_at_price"))
-                ),
-                id=variant.get("id"),
+                price=_format_shop_price(variant.get("price")),
+                compare_price=_format_shop_price(variant.get("compareAtPrice")),
+                id=variant_id,
                 sku=(variant.get("sku") or "").strip(),
-                url=_variant_url(product_url, variant.get("id")),
-                image=_absolute_image_url(variant.get("featured_image")) or product_image,
+                # Opens the product page with this variant (colour, size) and its price selected
+                url=f"{product_url}?variant={variant_id}",
+                image=(variant.get("image") or {}).get("url") or "",
             )
         )
     return candidates
 
 
-def _variant_url(product_url: str, variant_id) -> str:
-    """A link that opens the product page with this variant (colour, size)
-    and its price selected."""
-    if variant_id:
-        return f"{product_url}?variant={variant_id}"
-    return product_url
+def _products(session, cache: dict, cache_lock: Lock, query: str, variables: dict) -> list[Product]:
+    """The products a query finds, best match first.
+
+    Answers are kept in ``cache`` for ANSWER_MAX_AGE. When the shop couldn't
+    be asked, that is remembered for RETRY_AFTER, and every lookup until then
+    fails the same way. cache_lock guards the cache dict, as several photos
+    are looked up at the same time (see OCR_WORKERS); it isn't held while
+    asking, so they don't wait for each other."""
+    key = (query, *variables.values())
+    with cache_lock:
+        answer = cache.get(key)
+        if answer is not None and time.monotonic() - answer[0] < ANSWER_MAX_AGE:
+            return answer[1]
+        failure = cache.get("failure")
+        if failure is not None and time.monotonic() - failure[0] < RETRY_AFTER:
+            raise failure[1]
+    try:
+        data = _ask(session, query, variables)
+        found = data["search"]["nodes"] if "search" in data else [data["product"]]
+        products = [_product(session, product_data) for product_data in found if product_data]
+    except Exception as error:
+        with cache_lock:
+            cache["failure"] = (time.monotonic(), error)
+        raise
+    products = [product for product in products if product is not None]
+    with cache_lock:
+        cache[key] = (time.monotonic(), products)
+        cache.pop("failure", None)
+    return products
+
+
+def forget_failure(cache: dict, cache_lock: Lock) -> None:
+    """Ask the shop at the next lookup even if it just failed (see
+    RETRY_AFTER): the user pressed a button for it, or the batch is done and
+    its failed lookups get another try."""
+    with cache_lock:
+        cache.pop("failure", None)
+
+
+def _search(session, cache: dict, cache_lock: Lock, text: str) -> list[Product]:
+    variables = {"text": text, "first": SEARCH_PRODUCTS}
+    return _products(session, cache, cache_lock, SEARCH_QUERY, variables)
+
+
+# ---- Matching ----------------------------------------------------------------
+
+
+def _compact(code: str) -> str:
+    return " ".join(code.split()).casefold()
+
+
+def variant_with_sku(products: list[Product], item_number: str) -> tuple[Product, Candidate] | None:
+    """The product and variant whose SKU is the label's item number. The
+    shop's SKU is the number of one exact variant (colour, size). The search
+    also finds products whose SKU merely starts with the number."""
+    for product in products:
+        for candidate in product.candidates:
+            if candidate.sku and _compact(candidate.sku) == _compact(item_number):
+                return product, candidate
+    return None
+
+
+def candidates_with_name(
+    products: list[Product], label_tokens: list[str], exclude_url: str = ""
+) -> list[Candidate]:
+    """The variants that contain every word of the label's name (numbers,
+    sizes and the model name included), best fit first: a near miss
+    (Bali -> Cali, Siesta 140x200 -> Siesta 200x300) must never be offered,
+    and the shop's search returns plenty of them. Leaves out the variants of
+    the product at exclude_url."""
+    if not label_tokens:
+        return []
+    found = []
+    for product in products:
+        if product.url == exclude_url:
+            continue
+        for candidate in product.candidates:
+            shop_tokens = name_tokens(candidate.name)
+            if token_coverage(label_tokens, shop_tokens) == 1.0:
+                found.append((token_coverage(shop_tokens, label_tokens), candidate))
+    found.sort(key=lambda entry: -entry[0])  # equal ones stay in the search's order
+    return [candidate for _, candidate in found]
 
 
 def _rank_by_name(candidates: list[Candidate], label_tokens: list[str]) -> list[tuple]:
@@ -347,7 +347,7 @@ def format_combined_price(current_price: str, compare_price: str) -> str:
 def look_up_product(
     session, cache: dict, cache_lock: Lock, mk_varenummer: str, varenavn: str, part: str = ""
 ) -> tuple[ShopResult, list[Warning]]:
-    """Find the label's product on the webshop (see Catalogue).
+    """Find the label's product on the webshop.
 
     Fills in varenavn/price/url only when it is safe to do so without
     anyone looking: the label's number is the SKU of a variant, and that
@@ -392,22 +392,28 @@ def _look_up(
     item_number = PART_SUFFIX_RE.sub("", (mk_varenummer or "").strip())
     if not item_number and not label_tokens:
         return result, [("shop", "Kan ikke søge på hjemmesiden uden varenummer eller varenavn")]
+    number_product = sku_variant = None
     try:
-        catalogue = _catalogue(session, cache, cache_lock)
+        if item_number:
+            found = variant_with_sku(_search(session, cache, cache_lock, item_number), item_number)
+            number_product, sku_variant = found or (None, None)
+        certain = sku_variant is not None and (
+            token_coverage(label_tokens, name_tokens(sku_variant.name)) == 1.0
+        )
+        # The name is only searched for when the number doesn't settle it
+        name_products = []
+        if label_tokens and not certain:
+            name_products = _search(session, cache, cache_lock, " ".join(label_tokens))
     except Exception as error:
-        return result, [("shop", f"Kunne ikke søge på hjemmesiden: {error}")]
+        return ShopResult(failed=True), [("shop", f"Kunne ikke søge på hjemmesiden: {error}")]
 
-    number_product, sku_variant = (catalogue.variant_with_sku(item_number) if item_number else None) or (
-        None,
-        None,
-    )
     if number_product is not None and not label_tokens:
         return _number_only(sku_variant, item_number, part)
 
     ranked_variants = []
     if number_product is not None:
         # The number names the variant; the label's name must agree with it
-        if token_coverage(label_tokens, name_tokens(sku_variant.name)) == 1.0:
+        if certain:
             result.varenavn = sku_variant.name
             result.url = sku_variant.url
             if part:
@@ -421,7 +427,7 @@ def _look_up(
         ranked_variants.sort(key=lambda entry: entry[2] is not sku_variant)
 
     number_url = number_product.url if number_product is not None else ""
-    name_candidates = catalogue.candidates_with_name(label_tokens, number_url)
+    name_candidates = candidates_with_name(name_products, label_tokens, number_url)
     number_candidates = [replace(candidate, found_by="nummer") for _, _, candidate in ranked_variants[:5]]
     name_candidates = [replace(candidate, found_by="navn") for candidate in name_candidates]
     if number_product is not None and name_candidates:
@@ -471,12 +477,12 @@ def remembered_candidate(session, cache: dict, cache_lock: Lock, choice: dict) -
     if handle is None:
         return None
     try:
-        product = _catalogue(session, cache, cache_lock).product(handle.group(1))
+        products = _products(session, cache, cache_lock, PRODUCT_QUERY, {"handle": handle.group(1)})
     except Exception:
         return None
-    if product is None:
+    if not products:
         return None
-    for candidate in product.candidates:
+    for candidate in products[0].candidates:
         if candidate.id == choice["variant_id"]:
             if name_tokens(candidate.name) != name_tokens(choice["name"]):
                 return None

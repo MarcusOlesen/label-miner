@@ -10,11 +10,18 @@ slow or external dependencies replaced by recordings:
   responses.
 
 With ``live`` set, misses are filled by the real thing and recorded
-(needs the ``ocr`` extra and internet); otherwise a miss is an error.
+(needs the ``ocr`` extra and internet); otherwise a miss is an error. After a
+change to what the app asks the webshop, LABEL_MINER_RECORD_SHOP=1 records the
+answers the tests are missing:
+
+    $env:LABEL_MINER_RECORD_SHOP = 1; pytest; Remove-Item Env:LABEL_MINER_RECORD_SHOP
 """
 
+import copy
+import functools
 import hashlib
 import json
+import os
 import re
 import threading
 from pathlib import Path
@@ -69,6 +76,11 @@ class CachedOcrEngine:
         )
 
 
+# post() has requests' own argument name, json, which hides the module
+_loads = json.loads
+_dumps = functools.partial(json.dumps, sort_keys=True, ensure_ascii=False)
+
+
 class _Response:
     def __init__(self, status_code, payload):
         self.status_code = status_code
@@ -85,32 +97,40 @@ class _Response:
 
 
 class CachedSession:
-    """The one method of requests.Session the app uses: get()."""
+    """The methods of requests.Session the app uses: post(), for the
+    webshop's API, and get(), for product photos - which aren't recorded.
+
+    ``live`` asks the webshop everything again (once per question)."""
 
     def __init__(self, cache_dir: Path, live: bool = False):
         self.cache_dir = Path(cache_dir)
         self.live = live
+        self.record_missing = live or os.environ.get("LABEL_MINER_RECORD_SHOP") == "1"
         self.requests = 0
 
-    def get(self, url, params=None, headers=None, timeout=None):
-        key = url + "?" + json.dumps(params or {}, sort_keys=True, ensure_ascii=False)
+    def get(self, url, **kwargs):
+        raise LookupError(f"Product photos aren't recorded: {url}")
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        key = f"{url} {_dumps(json)}"
         cache_file = self.cache_dir / f"{hashlib.sha1(key.encode('utf-8')).hexdigest()}.json"
         if cache_file.exists() and not self.live:
-            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            cached = _loads(cache_file.read_text(encoding="utf-8"))
             return _Response(cached["status"], cached["json"])
-        if not self.live:
-            raise LookupError(f"No recorded webshop response for {key}")
+        if not self.record_missing:
+            raise LookupError(f"No recorded webshop answer for {json['variables']}")
         import requests
 
-        response = requests.get(url, params=params, headers=headers, timeout=timeout)
+        response = requests.post(url, json=json, headers=headers, timeout=timeout)
         self.requests += 1
         try:
             payload = response.json()
         except ValueError:
             payload = None
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        record = {"key": key, "status": response.status_code, "json": payload}
-        cache_file.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+        if response.status_code == 200:  # a refusal is no answer worth keeping
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            record = {"variables": json["variables"], "status": response.status_code, "json": payload}
+            cache_file.write_text(_dumps(record) + "\n", encoding="utf-8", newline="\n")
         return _Response(response.status_code, payload)
 
 
@@ -119,15 +139,13 @@ class CachedSessionWithoutSkus(CachedSession):
     labels whose numbers aren't on the shop, so only their names can find
     the product."""
 
-    def get(self, url, params=None, headers=None, timeout=None):
-        response = super().get(url, params, headers, timeout)
-        if url.endswith("/products.json") and response.payload:
-            products = [
-                {**product, "variants": [{**variant, "sku": ""} for variant in product.get("variants", [])]}
-                for product in response.payload.get("products", [])
-            ]
-            response = _Response(response.status_code, {**response.payload, "products": products})
-        return response
+    def post(self, url, json=None, headers=None, timeout=None):
+        response = super().post(url, json, headers, timeout)
+        payload = copy.deepcopy(response.payload)
+        for product in payload["data"]["search"]["nodes"]:
+            for variant in product["variants"]["nodes"]:
+                variant["sku"] = ""
+        return _Response(response.status_code, payload)
 
 
 # ---------------------------------------------------------------------------

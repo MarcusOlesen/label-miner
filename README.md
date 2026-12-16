@@ -17,7 +17,7 @@ flowchart LR
     A["Photos<br/>(zip from Google Drive)"] --> B["OCR<br/>RapidOCR"]
     B --> C["Keep the label's own text<br/>anchored on its printed words,<br/>in reading order"]
     C --> D["Parse the fields<br/>number, name,<br/>order no., STAND, Antal"]
-    D --> E["Find the product<br/>in the webshop's catalogue:<br/>by number, checked against the name"]
+    D --> E["Find the product<br/>on the webshop:<br/>by number, checked against the name"]
     E -->|certain| F["Approved"]
     E -->|not certain| G["Review window<br/>one plain question"]
     G --> F
@@ -60,9 +60,9 @@ STAND: B
   This handles the number formats found on real labels: MK numbers, parts of an item
   (`101338_1/2`) and supplier codes (`UE 45990201`, `VN 19987-330`). It also undoes the OCR
   slips that are safe to undo.
-- **Matching (`shop.py`).** The webshop's whole catalogue is downloaded once per batch (three
-  requests, from Shopify's public product list) and every label is matched against it locally, so
-  a batch never runs into the shop's limit on searches. A price is only filled in when it is
+- **Matching (`shop.py`).** Each label is looked up through the shop's Storefront API (Shopify),
+  which the shop has opened for this without a key: one search for the number, and one for the name
+  only when the number doesn't settle it. A price is only filled in when it is
   certain: the label's number is the SKU of one variant (colour, size), and every word of the
   label's name is in that variant's name. A name-only match, or a number and name that point to
   different products, becomes a question instead of a guess.
@@ -91,9 +91,10 @@ fix in how OCR text is positioned.
 ## Tests
 
 The tests run the real pipeline without the OCR engine or the internet. OCR results and the webshop's
-catalogue (the products the fixture photos need) are **recorded** in `tests/fixtures/`. The OCR recordings are keyed by the decoded
+answers are **recorded** in `tests/fixtures/`. The OCR recordings are keyed by the decoded
 image pixels, so any change in what the app would send to OCR shows up as a missing recording, not
-as a stale result.
+as a stale result. The webshop's answers are keyed by the question; after a change to what the app
+asks, `LABEL_MINER_RECORD_SHOP=1` records the missing ones (see `tests/harness.py`).
 
 - `test_regression.py` scores every fixture photo against the answer key. No label may be approved
   automatically when it is wrong, parts of an item are never priced, and sideways labels are read
@@ -143,7 +144,7 @@ src/label_miner/
   geometry.py     where a line of text sits and the direction it runs in
   designs.py      the label designs: recognising one, its lines, its fields
   parsing.py      what the designs share: number formats, OCR slips, parts
-  shop.py         the webshop's catalogue and the matching rules
+  shop.py         asking the webshop's API, and the matching rules
   pipeline.py     one photo end to end
   review.py       the question shown for a doubtful label
   batch.py        zip extraction, temp-folder clean-up, export rows

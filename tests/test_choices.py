@@ -85,8 +85,8 @@ def test_remembered_product_the_shop_changed_is_dropped():
     assert remembered_candidate(session(), {}, lock, renamed) is None
     gone = {**choice, "variant_id": 123}
     assert remembered_candidate(session(), {}, lock, gone) is None
-    unknown_product = {**choice, "url": "https://moebelkompagniet.dk/products/not-recorded"}
-    assert remembered_candidate(session(), {}, lock, unknown_product) is None  # lookup error: no suggestion
+    unknown_product = {**choice, "url": "https://moebelkompagniet.dk/products/not-on-the-shop"}
+    assert remembered_candidate(session(), {}, lock, unknown_product) is None
 
 
 def run(name, choices):
@@ -132,7 +132,7 @@ def test_without_shop_lookup_the_shop_is_never_asked(pipeline_results):
     as always, with no price, link or suggestions, and no shop warnings."""
 
     class NoShop:
-        def get(self, *args, **kwargs):
+        def post(self, *args, **kwargs):
             raise AssertionError("the webshop was asked")
 
     for name, looked_up in pipeline_results.items():

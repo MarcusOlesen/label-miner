@@ -9,7 +9,7 @@ import threading
 import time
 import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -44,11 +44,11 @@ from ..config import (
     SUPPORTED_EXTENSIONS,
 )
 from ..ocr import create_ocr_engine, remove_temporary_files, save_temporary_png
-from ..pipeline import extract_label
+from ..pipeline import extract_label, look_up_again
 from ..records import Record
 from ..review import warning_messages
 from ..settings import load_settings, save_settings
-from ..shop import prefetch_catalogue
+from ..shop import forget_failure
 from ..util import debug_log
 from .review_window import ReviewWindow
 from .theme import (
@@ -741,25 +741,7 @@ class LabelMinerApp:
         self.work_durations = []
         self._update_progress_info()
         self._start_busy_indicator()
-        # The webshop's catalogue is downloaded alongside the first photos'
-        # OCR - its own thread, which gets there first and says how it goes
-        if self.settings["shop_lookup"]:
-            threading.Thread(target=self._prefetch_catalogue, daemon=True).start()
         threading.Thread(target=self._process_in_background, daemon=True).start()
-
-    def _prefetch_catalogue(self):
-        """Background thread: download the webshop's products (see
-        shop.prefetch_catalogue), showing in the status line how it goes -
-        a busy shop can take a minute, and the window must not look frozen
-        meanwhile."""
-
-        def report(text):
-            self.root.after(0, self.status.set, text)
-
-        if prefetch_catalogue(self.http_session, self.price_cache, self.price_cache_lock, report):
-            report("Hjemmesidens varer er hentet.")
-        else:
-            report("Kunne ikke hente hjemmesidens varer – labels uden pris kommer til gennemgang.")
 
     def _extract_one(self, path):
         """Runs on a worker thread (see _process_in_background). Exceptions
@@ -829,10 +811,47 @@ class LabelMinerApp:
                         self.review_total += 1
                         self.review_queue.put(record)
                     self.root.after(0, self._show_result, record, completed_count, duration)
+            self._look_up_failed_again()
         except Exception as error:
             self.root.after(0, self._processing_failed, error)
         else:
             self.root.after(0, self._processing_finished)
+
+    def _look_up_failed_again(self):
+        """Background thread, once every photo is read: try the labels the
+        webshop didn't answer for once more, so a short break in the
+        connection doesn't leave the user to search for each of them."""
+        failed = [record for record in self.records if record.lookup_failed]
+        if not failed:
+            return
+        self.root.after(0, self.status.set, "Slår labels uden svar fra hjemmesiden op igen…")
+        forget_failure(self.price_cache, self.price_cache_lock)
+        for record in failed:
+            label = replace(record.label)
+            reading = look_up_again(
+                record, self.http_session, self.price_cache, self.price_cache_lock, self.active_choices
+            )
+            if reading.lookup_failed:
+                return  # still no answer: the rest would fail the same way
+            self.root.after(0, self._take_second_lookup, record, label, reading)
+
+    def _take_second_lookup(self, record, label, reading):
+        """Main thread: use a second lookup's answer - unless the user has
+        got to the record meanwhile (it is open, or its fields were changed)."""
+        with self.review_queue.mutex:
+            waiting = any(queued is record for queued in self.review_queue.queue)
+            if not waiting or not record.lookup_failed or record.label != label:
+                return
+            record.take_reading(reading)
+            if not record.warnings:
+                others = [queued for queued in self.review_queue.queue if queued is not record]
+                self.review_queue.queue.clear()
+                self.review_queue.queue.extend(others)
+        if not record.warnings:
+            record.review_pending = False
+            self.review_completed += 1
+        self._debug_log_record(record, f"{record.path.name} LOOKED UP AGAIN")
+        self.upsert_result_row(record)
 
     def _show_result(self, record, index, duration):
         if index == 1:
@@ -1217,6 +1236,7 @@ class LabelMinerApp:
         started_at = time.perf_counter()
         try:
             image_path = save_temporary_png(working_image, temporary_paths)
+            forget_failure(self.price_cache, self.price_cache_lock)
             reading = extract_label(
                 self.ocr_engine,
                 image_path,

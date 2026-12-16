@@ -27,6 +27,13 @@ def test_nothing_wrong_is_approved(answers, pipeline_results):
     assert verdicts["WRONG"] == 0
 
 
+def test_the_shop_answered_for_every_label(pipeline_results):
+    """A lookup without a recorded answer is only a warning to the app; here
+    it means the recordings are out of date (see harness.py)."""
+    failed = [m for r in pipeline_results.values() for category, m in r.warnings if category == "shop"]
+    assert failed == []
+
+
 def test_part_of_item_never_gets_a_price(pipeline_results):
     for result in pipeline_results.values():
         if result.label.part:

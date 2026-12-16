@@ -5,17 +5,21 @@ Kept apart from test_ui.py: the app needs its own Tk root, and two Tk roots
 alive at the same time mix up their images.
 """
 
+import queue
 import shutil
 import sys
+import threading
 import time
 import tkinter as tk
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from conftest import FIXTURES
 from harness import CachedOcrEngine, CachedSession
 from label_miner.choices import load_choices
+from label_miner.pipeline import extract_label
 from label_miner.settings import load_settings
 
 pytestmark = pytest.mark.gui
@@ -151,3 +155,77 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         assert any(choice["name"].startswith("Manhattan") for choice in load_choices().values())
     finally:
         root.destroy()
+
+
+class Offline:
+    """A lost connection, counting the attempts."""
+
+    def __init__(self):
+        self.attempts = 0
+
+    def post(self, *args, **kwargs):
+        self.attempts += 1
+        raise ConnectionError("no internet")
+
+
+# Read while the connection was gone: approved when the shop answers, a
+# question when it answers, and one the user has opened meanwhile
+READ_OFFLINE = ["4-11/IMG_0978.JPG", "24-9/IMG_0302.HEIC", "4-11/IMG_0974.JPG"]
+
+
+@pytest.fixture
+def batch_read_offline():
+    """The parts of the main window the end of a batch uses, without a
+    window, after a batch where the shop never answered."""
+    from label_miner.ui.app import LabelMinerApp
+
+    app = LabelMinerApp.__new__(LabelMinerApp)
+    app.root = SimpleNamespace(after=lambda delay, call, *args: call(*args))  # at once
+    app.status = SimpleNamespace(set=lambda text: None)
+    app.rows = {}
+    app.upsert_result_row = lambda record: app.rows.update({record.path.name: list(record.warnings)})
+    app.price_cache, app.price_cache_lock = {}, threading.Lock()
+    app.settings, app.choices = {"remember_choices": False}, {}
+    app.http_session = Offline()
+    app.records = [
+        extract_label(
+            CachedOcrEngine(FIXTURES / "ocr"),
+            FIXTURES / "photos" / name,
+            app.http_session,
+            app.price_cache,
+            app.price_cache_lock,
+        )
+        for name in READ_OFFLINE
+    ]
+    app.review_queue = queue.Queue()
+    app.review_total, app.review_completed = len(app.records), 0
+    for record in app.records:
+        assert record.lookup_failed and [category for category, _ in record.warnings] == ["shop"]
+        record.review_pending = True
+        app.review_queue.put(record)
+    return app
+
+
+def test_failed_lookups_get_another_try_when_the_batch_is_read(batch_read_offline):
+    app = batch_read_offline
+    certain, question, opened = app.records
+    app.review_queue.queue.remove(opened)  # the user is looking at it
+    app.http_session = CachedSession(FIXTURES / "shop")
+    app._look_up_failed_again()
+
+    assert certain.warnings == [] and not certain.review_pending
+    assert certain.label.varenavn.startswith("Oris sofabord") and certain.price == "2.699 kr"
+    assert "conflict" in {category for category, _ in question.warnings}
+    assert question.review_pending and question.candidates
+    assert opened.lookup_failed and opened.price == ""  # not changed under the user
+    assert list(app.review_queue.queue) == [question]
+    assert (app.review_completed, app.review_total) == (1, 3)
+    assert set(app.rows) == {"IMG_0978.JPG", "IMG_0302.HEIC"}
+
+
+def test_a_shop_that_still_does_not_answer_is_asked_only_once_more(batch_read_offline):
+    app = batch_read_offline
+    app.http_session = Offline()
+    app._look_up_failed_again()
+    assert app.http_session.attempts == 1
+    assert app.review_queue.qsize() == 3 and app.rows == {}

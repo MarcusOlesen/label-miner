@@ -69,6 +69,22 @@ PARSE_CASES = [
         ("AY H000022202", "Vega sofabord, latte marmor | 90x90", "135800", "AP", ""),
         id="unusual STAND kept as printed",
     ),
+    # The T1 codes are made up from the shop's SKUs: no photo has one yet
+    pytest.param(
+        "T1 T-LIS-C-R-DT19, Lissabon chaiselong, højrevendt Danubio Beige OUTLET 142415 STAND: B",
+        ("T1 T-LIS-C-R-DT19", "Lissabon chaiselong, højrevendt Danubio Beige", "142415", "B", ""),
+        id="supplier code of letters and dashes",
+    ),
+    pytest.param(
+        "T1 T-LIS-K-SILVER-Lissabon XL sædemodul OUTLET 142415 STAND: B",
+        ("T1 T-LIS-K-SILVER", "Lissabon XL sædemodul", "142415", "B", ""),
+        id="such a code with the name right after the dash",
+    ),
+    pytest.param(
+        "T1 T-LIS-D-L-DT49_1/2 - Lissabon chaiselong, venstrevendt OUTLET 142415 STAND: B",
+        ("T1 T-LIS-D-L-DT49_1/2", "Lissabon chaiselong, venstrevendt", "142415", "B", "1/2"),
+        id="part of an item with such a code",
+    ),
 ]
 
 
@@ -84,6 +100,11 @@ NEW_DESIGN_CASES = [
         "OUTLET·VARENR. VN 61248-103 Vince tæppe, 230x160 ORDRE NR. 156950 Stand: A Antal:1",
         ("VN 61248-103", "Vince tæppe, 230x160", "156950", "A", "", "1"),
         id="supplier code",
+    ),
+    pytest.param(
+        "OUTLET·VARENR. T1 T-LIS-L-DT19 Lissabon puf ORDRE NR. 156146 Antal:1 Stand: B",
+        ("T1 T-LIS-L-DT19", "Lissabon puf", "156146", "B", "", "1"),
+        id="supplier code of letters and dashes",
     ),
     pytest.param(
         "OUTLET·VARENR. AY 0000108453 Cholet sengebord, væghængt | vild eg ORDRE NR. 154165 Antal:1 Stand: B",

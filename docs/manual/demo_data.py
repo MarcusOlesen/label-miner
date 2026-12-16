@@ -30,20 +30,17 @@ def ocr_engine() -> CachedOcrEngine:
     return CachedOcrEngine(FIXTURES / "ocr")
 
 
-class ReplaySession:
-    """Recorded webshop answers; anything else (the product photos shown in
-    the review window) is fetched live."""
+class ReplaySession(CachedSession):
+    """Recorded webshop answers; the product photos shown in the review
+    window are fetched live."""
 
     def __init__(self):
-        self.recorded = CachedSession(FIXTURES / "shop")
+        super().__init__(FIXTURES / "shop")
 
-    def get(self, url, params=None, headers=None, timeout=None):
-        try:
-            return self.recorded.get(url, params=params, headers=headers, timeout=timeout)
-        except LookupError:
-            import requests
+    def get(self, url, **kwargs):
+        import requests
 
-            return requests.get(url, params=params, headers=headers, timeout=timeout)
+        return requests.get(url, **kwargs)
 
 
 def answers() -> dict:
