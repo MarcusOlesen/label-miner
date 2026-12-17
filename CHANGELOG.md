@@ -8,9 +8,9 @@
   - When number and name are two variants of the same product (two colours), either can be the
     mistake, so neither is selected for the user.
   - A longer code in front of the item number isn't skipped any more; such a label goes to review.
-- Checked against the shop's recorded products (444, with 7,438 variants), and not only the photos:
-  no name with a misread Ø, æ, ø or å, or translated to German, is accepted with another product's
-  number.
+- Checked against the shop's recorded products (444, with 7,438 variants), and not only the photos: in
+  a random sample of 1,000 names and every name with a Ø, none was accepted with another product's
+  number because of a misread Ø, æ, ø or å, or because it was in German.
 
 ## 3.1 - 2026-12-16
 - Far fewer labels to review. On 380 photos from eleven deliveries, 324 are now approved
