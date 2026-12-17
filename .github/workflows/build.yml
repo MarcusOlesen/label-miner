@@ -10,6 +10,8 @@ on:
       - tools/check_build.py
       - .github/workflows/build.yml
       - requirements.txt
+      - pyproject.toml
+      - src/label_miner/system.py
   workflow_dispatch:
   workflow_call:
 
