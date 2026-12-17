@@ -52,6 +52,7 @@ from .theme import (
     open_manual,
     palette,
     set_window_icon,
+    wrap_to_width,
 )
 
 ROW_HINT = "Dobbeltklik på en række for at rette den."
@@ -270,7 +271,7 @@ class LabelMinerApp:
         self.step_detail = ttk.Label(self.step_panel, style="Panel.Muted.TLabel")
         self.step_detail.grid(row=1, column=0, sticky="new", pady=(2, 0))
         for label in (self.step_title, self.step_detail):
-            label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width), add="+")
+            wrap_to_width(label)
         self.step_actions = ttk.Frame(self.step_panel, style="Panel.TFrame")
         self.step_actions.grid(row=0, column=1, rowspan=2, sticky="e", padx=(16, 0))
         self.review_button = ttk.Button(self.step_actions, command=self.open_review)

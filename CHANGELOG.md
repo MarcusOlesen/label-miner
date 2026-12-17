@@ -12,7 +12,7 @@
 - When the Excel file can't be saved because it is open in Excel, the panel says so, and "Gem igen"
   saves it once it is closed.
 - Easier to read: every text has a contrast of at least 4.5:1 (the light look had 2.4:1), and the
-  app is sharp on screens set to 125 or 150 %.
+  app is sharp on screens set to 125 or 150 %. The title bar follows the dark or light look.
 - Label Miner for the Mac, with an Apple chip.
 - The programs are on a downloads page, built and checked by GitHub for every new version.
 - HEIC photos are read with pi-heif, the same library without its encoder, so the programs have

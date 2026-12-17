@@ -502,3 +502,21 @@ def test_suggestions_get_the_room_there_is(review, dialogs):
         )
         shown, wanted = window.content_canvas.winfo_height(), window.content.winfo_reqheight()
         assert shown >= wanted or unused <= 20, f"{name}: {shown} of {wanted} shown, {unused} unused"
+
+
+def test_no_text_is_cut_in_the_smallest_window(review, dialogs):
+    window, app, record = review
+    width, height = window.window.minsize()
+    if width < 1080:
+        pytest.skip("the screen is smaller than the app is made for")
+    window.window.geometry(f"{width}x{height}")
+    window.load_record(record("24-9/IMG_0302.HEIC"))
+    for _ in range(2):  # both texts of the zoom button
+        for _ in range(3):
+            window.window.update()
+        for button in window.photo.actions.winfo_children():
+            assert button.winfo_width() >= button.winfo_reqwidth(), button.cget("text")
+        window.photo.toggle_zoom()
+    for card in window.cards.cards:
+        for part in card["frame"].winfo_children():
+            assert part.winfo_width() >= part.winfo_reqwidth(), part.cget("text")

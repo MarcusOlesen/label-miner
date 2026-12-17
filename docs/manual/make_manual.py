@@ -619,7 +619,7 @@ def build_story(export_rows):
                 callouts(
                     [
                         (1, "<b>Drej</b> billedet en kvart omgang."),
-                        (2, "<b>Vis hele billedet</b> / <b>Zoom ind på labelen</b>."),
+                        (2, "<b>Vis hele billedet</b> / <b>Vis labelen</b>."),
                         (
                             3,
                             "<b>Læs billedet igen</b>, når du har drejet eller beskåret det. Felterne "

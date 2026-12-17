@@ -17,7 +17,7 @@ except ImportError:  # optional: the dark theme
     sv_ttk = None
 
 from ..config import MANUAL_NAME
-from ..system import BASE_FONT_SIZE, FONT_FAMILY, IS_MAC, open_file
+from ..system import BASE_FONT_SIZE, FONT_FAMILY, IS_MAC, open_file, set_title_bar
 from ..util import REPO_ROOT, debug_log, resource_path
 
 # ---- Fonts and colours ------------------------------------------------------
@@ -127,6 +127,7 @@ def apply_theme(root, appearance="dark"):
     style = ttk.Style(root)
     colors = palette(root)
     root.configure(background=colors.background)
+    style_title_bar(root)
     style.configure(".", font=FONT_BODY)
     root.option_add("*TEntry.font", FONT_BODY)  # an entry doesn't take its font from the style
 
@@ -188,6 +189,24 @@ def set_window_icon(window):
         window.iconbitmap(str(icon_path))
 
 
+def style_title_bar(window):
+    """The title bar in the look that is on now."""
+    set_title_bar(window, dark=palette(window) is DARK)
+
+
+def wrap_to_width(label):
+    """Keep a label's text wrapped to the width its place gives it."""
+
+    def wrap(event):
+        # A tk.Label has borders inside its width; wrapped to all of it, the
+        # end of a line is cut off
+        edges = ("padx", "borderwidth", "highlightthickness")
+        inside = 0 if isinstance(label, ttk.Label) else 2 * sum(int(str(label.cget(edge))) for edge in edges)
+        label.configure(wraplength=max(event.width - inside, 1))
+
+    label.bind("<Configure>", wrap, add="+")
+
+
 def center_window(window, width, height, min_width, min_height):
     """Size the window and put it in the middle of the screen. The sizes are
     for an ordinary screen: larger where everything is (see ui_scale), but
@@ -235,7 +254,9 @@ def icon_glyph(widget, fluent_code, fallback, size=15):
     family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
     if family:
         return fluent_code, (family, size)
-    return fallback, (FONT_FAMILY, size + BASE_FONT_SIZE - 8)
+    # As characters they are smaller than as icons, the gear most of all
+    larger = 12 if fallback == "⚙" else BASE_FONT_SIZE - 8
+    return fallback, (FONT_FAMILY, size + larger)
 
 
 class IconButton(tk.Label):

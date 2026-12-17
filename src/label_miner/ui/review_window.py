@@ -23,7 +23,9 @@ from .theme import (
     open_manual,
     palette,
     set_window_icon,
+    style_title_bar,
     ui_scale,
+    wrap_to_width,
 )
 
 
@@ -64,6 +66,7 @@ class ReviewWindow:
         # window brings it back. On a reopened row it means "Luk".
         self.window.protocol("WM_DELETE_WINDOW", self.skip if standalone else self.close_window)
         set_window_icon(self.window)
+        style_title_bar(self.window)
         self.colors = palette(self.window)
         self.window.configure(background=self.colors.background)
 
@@ -230,9 +233,7 @@ class ReviewWindow:
         # Wrapped, on its own line: a failed search explains itself in a sentence or two
         self.price_refresh_status = ttk.Label(self.panel, style="Muted.TLabel")
         self.price_refresh_status.grid(row=4, column=0, sticky="ew", pady=(6, 0))
-        self.price_refresh_status.bind(
-            "<Configure>", lambda event: event.widget.configure(wraplength=event.width), add="+"
-        )
+        wrap_to_width(self.price_refresh_status)
 
     def _build_verdict(self):
         buttons = ttk.Frame(self.panel)

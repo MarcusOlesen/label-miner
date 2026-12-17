@@ -59,9 +59,9 @@ class PhotoView(ttk.Frame):
         self.actions = ttk.Frame(self)
         self.actions.grid(row=1, column=0, sticky="ew", pady=(12, 0))
         self.actions.columnconfigure(3, weight=1)
-        self.turn_left = ttk.Button(self.actions, text="⟲ Drej", command=lambda: self._quarter_turn(-90))
+        self.turn_left = ttk.Button(self.actions, text="↺ Drej", command=lambda: self._quarter_turn(-90))
         self.turn_left.grid(row=0, column=0, padx=(0, 8))
-        self.turn_right = ttk.Button(self.actions, text="⟳ Drej", command=lambda: self._quarter_turn(90))
+        self.turn_right = ttk.Button(self.actions, text="↻ Drej", command=lambda: self._quarter_turn(90))
         self.turn_right.grid(row=0, column=1, padx=(0, 8))
         self.zoom_button = ttk.Button(self.actions, text="Vis hele billedet", command=self.toggle_zoom)
         self.zoom_button.grid(row=0, column=2, padx=(0, 8))
@@ -153,7 +153,7 @@ class PhotoView(ttk.Frame):
             self.zoom_button.configure(text="Vis hele billedet", state="disabled")
         else:
             self.zoom_button.configure(
-                text="Vis hele billedet" if self.zoomed else "Zoom ind på labelen", state="normal"
+                text="Vis hele billedet" if self.zoomed else "Vis labelen", state="normal"
             )
 
     def _show_image(self):

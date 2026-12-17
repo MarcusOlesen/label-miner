@@ -34,6 +34,29 @@ def use_sharp_text() -> None:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
 
 
+def set_title_bar(window, dark: bool) -> None:
+    """Make a Tk window's title bar dark or light, like the window under it,
+    whatever the system's own look is. Older systems just keep theirs."""
+    if IS_MAC:
+        with contextlib.suppress(Exception):  # tk.TclError; needs Tk 8.6.14
+            window.tk.call(
+                "::tk::unsupported::MacWindowStyle", "appearance", window, "darkaqua" if dark else "aqua"
+            )
+    elif IS_WINDOWS:
+        import ctypes
+
+        DWMWA_USE_IMMERSIVE_DARK_MODE = 20
+        window.update_idletasks()  # the frame exists from here on
+        value = ctypes.c_int(dark)
+        with contextlib.suppress(OSError, AttributeError):
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(int(window.wm_frame(), 16)),
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                ctypes.byref(value),
+                ctypes.sizeof(value),
+            )
+
+
 def open_file(path: Path) -> None:
     """Open a file in the program the user has chosen for it. Raises OSError
     if that isn't possible."""

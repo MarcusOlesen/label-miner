@@ -10,7 +10,7 @@ from PIL import Image, ImageTk
 
 from ..util import debug_log
 from .next_step import count_of
-from .theme import FONT_BODY, FONT_HEADING, FONT_STRONG, palette, ui_scale
+from .theme import FONT_BODY, FONT_HEADING, FONT_STRONG, palette, ui_scale, wrap_to_width
 
 
 def card_details(candidate, is_part) -> str:
@@ -86,7 +86,7 @@ class ProductCards(ttk.Frame):
         check.grid(row=0, column=2, rowspan=2, padx=(0, 6))
         for label in (name, details):
             label.configure(justify="left", anchor="w")
-            label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width), add="+")
+            wrap_to_width(label)
 
         parts = (frame, photo, name, details, check)
 

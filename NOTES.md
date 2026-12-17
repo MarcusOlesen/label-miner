@@ -101,6 +101,8 @@ downloaded the whole catalogue from the public product list, which the shop has 
 
 ### Usability
 
+Items 9, 12, 16 and the release workflow in 20 were done in version 3.2.
+
 9. **One batch per launch.** A second batch means restarting the app and loading the OCR models
    again. The data folder shows several deliveries downloaded at once, and picking several zips
    uses only the first.
