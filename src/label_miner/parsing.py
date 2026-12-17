@@ -25,7 +25,6 @@ LABEL_NUMBER_RE = re.compile(
     r"|\d{5,6}(?:_\d+/\d+)?"
     r")(?!\d)\s*(?:,|-(?!\d))?"
 )
-LONGER_CODE_RE = re.compile(r"[-/]\d")
 OUTLET_RE = re.compile(r"\bOUTLET\b", flags=re.IGNORECASE)
 STAND_RE = re.compile(r"\bSTAND\b\s*:?\s*(?P<stand>[A-Z]{1,3}\b)?", flags=re.IGNORECASE)
 # The two words that identify a label's text among everything else in a photo
@@ -91,12 +90,9 @@ def item_part(mk_varenummer: str, varenavn: str) -> str:
 def number_and_name(header: str) -> tuple[str, str]:
     """The label's number and the name after it, from the text in front of
     the order number."""
-    numbers = list(LABEL_NUMBER_RE.finditer(header))
-    if not numbers:
+    number = LABEL_NUMBER_RE.search(header)
+    if not number:
         return "", _clean_varenavn(header)
-    # Not the start of a longer code when there is another number
-    # ("19698-2-149005/1 108883 - Velasca hjørnebord")
-    number = next((n for n in numbers if not LONGER_CODE_RE.match(header, n.end("number"))), numbers[0])
     # The name normally follows the number; text before it is stray text
     # or (rarely) a line read out of order.
     after = header[number.end() :].strip()

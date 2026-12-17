@@ -128,8 +128,8 @@
    "handle": "vega-rundt-marmor-sofabord-latte-o90",
    "variant": 48240537895249
   },
-  "expect": "auto",
-  "note": "box part; the shop's name says 'rundt' only in its link"
+  "expect": "review",
+  "reason": "box part"
  },
  "24-9/IMG_0292.HEIC": {
   "mk_varenummer": "100718",

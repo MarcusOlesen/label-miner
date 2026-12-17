@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.1 - 2026-12-17
+- Three rules from 3.1 are removed or tightened, as they fitted a few photos rather than labels in
+  general. 321 of the 380 photos are approved automatically instead of 324.
+  - The words in a product's link no longer count as its older name. A product made as a copy keeps
+    the other's link: a label saying "Eden spisebordsstol" was accepted with the number of "Eden counterstol".
+  - When number and name are two variants of the same product (two colours), either can be the
+    mistake, so neither is selected for the user.
+  - A longer code in front of the item number isn't skipped any more; such a label goes to review.
+- Checked against the shop's recorded products (444, with 7,438 variants), and not only the photos:
+  no name with a misread Ø, æ, ø or å, or translated to German, is accepted with another product's
+  number.
+
 ## 3.1 - 2026-12-16
 - Far fewer labels to review. On 380 photos from eleven deliveries, 324 are now approved
   automatically instead of 267. Every newly approved label was checked against its product, and the

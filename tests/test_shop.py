@@ -62,15 +62,27 @@ def test_name_that_disagrees_with_the_sku_variant_is_reviewed():
 
 
 def test_a_number_mistyped_as_another_colour_is_never_approved():
-    """The number says Taupe and the name Beige: the one with the label's
-    whole name is suggested, with its number, and the user decides."""
+    """The number says Taupe and the name Beige. Either can be the mistake,
+    so both are offered and neither is selected for the user."""
     result, warnings = look_up("103284", "Nord spisebordsstol Beige")
     assert result.varenavn == result.price == result.url == ""
     assert [category for category, _ in warnings] == ["conflict"]
     first, second = result.candidates[:2]
-    assert (first.name, first.likely, first.right_number) == ("Nord spisebordsstol Beige", True, first.sku)
+    assert (first.name, first.likely, first.right_number) == ("Nord spisebordsstol Beige", False, first.sku)
     assert (second.name, second.likely, second.right_number) == ("Nord spisebordsstol Taupe", False, "")
-    assert f"skal være {first.sku}" in warnings[0][1]
+    assert "tastet forkert" not in warnings[0][1]
+
+
+def test_a_number_mistyped_as_another_product_suggests_the_right_one():
+    result, warnings = look_up("106839", "Ground TV-stander Natur egetræ")
+    first = result.candidates[0]
+    assert result.varenavn == "" and [category for category, _ in warnings] == ["conflict"]
+    assert (first.name, first.likely, first.right_number) == (
+        "Ground TV-stander Natur egetræ",
+        True,
+        "106836",
+    )
+    assert "skal være 106836" in warnings[0][1]
 
 
 def test_a_suppliers_number_is_not_called_mistyped():

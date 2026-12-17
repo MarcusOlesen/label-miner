@@ -47,7 +47,7 @@ PHOTOS = [
     "24-9/IMG_0280.HEIC",
     "15-9/IMG_9164.HEIC",  # sideways - turned automatically
     "15-9/IMG_9167.HEIC",  # number and name disagree
-    "24-9/IMG_0283.HEIC",  # part of an item - approved, without a price
+    "24-9/IMG_0283.HEIC",  # part of an item
     "24-9/IMG_0275.HEIC",  # supplier number, found via the name
     "24-9/IMG_0296.HEIC",  # not on the webshop
     "24-9/IMG_0292.HEIC",  # German label - gets the Danish product

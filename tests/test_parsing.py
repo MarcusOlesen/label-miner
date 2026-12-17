@@ -308,12 +308,10 @@ def test_name_matching(label, shop, same):
 
 def test_words_for_a_number():
     """A renamed product's old name counts when the number has found it - but
-    not a word that tells another variant of it apart."""
-    url = "https://moebelkompagniet.dk/products/vega-rundt-marmor-sofabord?variant=1"
-    assert "rundt" in words_for_number("Vega sofabord, latte marmor | Ø90", url, [])
-    renamed = words_for_number("Roots sofabord Espresso egetræ", url, ["Roots sofabord Natur egetræ"])
+    not when it tells another variant of it apart."""
+    renamed = words_for_number("Roots sofabord Espresso egetræ", ["Roots sofabord Natur egetræ"])
     assert "røget" in renamed and "natur" not in renamed
-    both = words_for_number("Roots sofabord Espresso egetræ", url, ["Roots sofabord Røget egetræ"])
+    both = words_for_number("Roots sofabord Espresso egetræ", ["Roots sofabord Røget egetræ"])
     assert "røget" not in both
 
 
@@ -329,8 +327,6 @@ def test_the_shop_is_searched_in_danish():
         ("101337 Naxos spisebord ∅130", "101337", "Naxos spisebord Ø130"),
         ("103226 - Naxos Esstisch /0130", "103226", "Naxos Esstisch /Ø130"),
         ("105000 Vega sofabord 90x90", "105000", "Vega sofabord 90x90"),
-        # A longer code in front of the number
-        ("19698-2-149005/1 108883 -Velasca hjørnebord", "108883", "Velasca hjørnebord"),
     ],
 )
 def test_number_and_name(header, number, name):

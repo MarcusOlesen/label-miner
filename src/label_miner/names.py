@@ -218,15 +218,14 @@ def token_coverage(tokens: list[str], other_tokens: list[str]) -> float:
     return sum(found) / len(tokens)
 
 
-def words_for_number(name: str, url: str, sibling_names: list[str]) -> list[str]:
-    """The words a label may use for the variant its number belongs to. The
-    number has already told which product and variant it is, so besides the
-    shop's name these may be:
-    - what the shop called it before: the words in its link ("vega-rundt-
-      marmor-sofabord"), and the old name of what it has renamed
-    but never a word that tells another variant of the product apart."""
+def words_for_number(name: str, sibling_names: list[str]) -> list[str]:
+    """The words a label may use for the variant its number belongs to: the
+    shop's name, and the old name of what the shop has renamed - unless that
+    tells another variant of the product (sibling_names) apart.
+
+    Not the words in the product's link, though they are often an older name:
+    a product made as a copy of another keeps the other's link ("Eden
+    counterstol" is at eden-spisebordsstol-egetrae-naturflet-kopi)."""
     words = name_tokens(name)
-    others = {word for sibling in sibling_names for word in name_tokens(sibling)} - set(words)
-    old_words = re.split(r"\W+", url.split("?")[0].rsplit("/", 1)[-1])
-    old_words += [old for new, old in _RENAMED.items() if new in words]
-    return words + [word for word in old_words if word and not _is_there(word, list(others))]
+    others = [word for sibling in sibling_names for word in name_tokens(sibling)]
+    return words + [old for new, old in _RENAMED.items() if new in words and not _is_there(old, others)]

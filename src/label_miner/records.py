@@ -43,7 +43,8 @@ class Candidate:
     # How many times the user picked it for this label before (see choices.py)
     chosen_before: int = 0
     # True for the one product whose whole name is on the label: selected
-    # already in the review window, where the user still approves it
+    # already in the review window, where the user still approves it. Not when
+    # the label's number is another variant of the same product
     likely: bool = False
     # The right item number, when picking this product means that the label's
     # is mistyped; "" keeps the label's (see shop._right_number)

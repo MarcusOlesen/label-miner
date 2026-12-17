@@ -418,6 +418,12 @@ def _look_up(
         )
         for candidate in candidates_with_name(name_products, label_tokens)
     ]
+    if number_product is not None:
+        # Number and name agree on the product, but not on the variant (colour,
+        # size): either can be the wrong one, so nothing is suggested as right
+        same_product = {candidate.id for candidate in number_product.candidates}
+        for candidate in name_candidates:
+            candidate.likely = candidate.likely and candidate.id not in same_product
     found_by_name = {candidate.id for candidate in name_candidates}
     number_candidates = [
         replace(candidate, found_by="nummer")
@@ -465,7 +471,7 @@ def _name_agrees(label_tokens: list[str], product: Product, variant: Candidate) 
     """Whether every word of the label's name fits the variant its number
     belongs to."""
     siblings = [candidate.name for candidate in product.candidates if candidate is not variant]
-    words = words_for_number(variant.name, product.url, siblings)
+    words = words_for_number(variant.name, siblings)
     return token_coverage(label_tokens, words) == 1.0
 
 
