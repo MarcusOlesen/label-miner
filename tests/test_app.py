@@ -125,6 +125,10 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         assert app.review_window is None  # no automatic popup
         run_until(root, lambda: app.review_button.winfo_ismapped())
         assert "(2)" in app.review_button.cget("text")
+        # Photos dropped on the program's icon on a Mac: not before these are done
+        asked, _ = dialogs
+        app._opened_with(str(batch / "IMG_0276.HEIC"))
+        assert asked.pop() == "Gør disse billeder færdige først" and len(app.files) == len(photos)
 
         app.open_review()
         first = app.review_window.record
@@ -184,6 +188,11 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         run_until(root, lambda: app.exported)
         assert app.export_path != first_file and first_file.exists()
         assert len(list(load_workbook(app.export_path).active.iter_rows())) == 3
+        # Dropped on the icon when they are done: the next batch, without going back first
+        run_until(root, lambda: app.can("again"))
+        app._opened_with(str(batch / "IMG_0302.HEIC"), str(batch / "IMG_0276.HEIC"))
+        assert app.processing and len(app.files) == 2 and not asked
+        run_until(root, lambda: not app.processing)
     finally:
         root.destroy()
 

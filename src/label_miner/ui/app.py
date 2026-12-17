@@ -150,6 +150,7 @@ class LabelMinerApp:
     # ---- Screens ------------------------------------------------------------
 
     def _show_screen(self, screen):
+        self.screen = screen  # the one shown, or about to be: Tk only draws it in a moment
         for other in self.screen_container.winfo_children():
             if other is not screen:
                 other.pack_forget()
@@ -249,9 +250,9 @@ class LabelMinerApp:
 
     def show_settings(self):
         """From the menu bar, on whichever screen the user is."""
-        if self.select_frame.winfo_ismapped():
+        if self.screen is self.select_frame:
             self.open_settings()
-        elif self.work_frame.winfo_ismapped():
+        elif self.screen is self.work_frame:
             tell(
                 self.root,
                 "Indstillingerne ændres på startskærmen",
@@ -265,7 +266,7 @@ class LabelMinerApp:
 
     @property
     def settings_open(self):
-        return self.settings_page is not None and self.settings_page.winfo_ismapped()
+        return self.settings_page is not None and self.screen is self.settings_page
 
     def _build_work_screen(self):
         self.work_frame = ttk.Frame(self.screen_container)
@@ -335,7 +336,7 @@ class LabelMinerApp:
 
     def _opened_with(self, *paths):
         """Mac: photos were dropped on the program's icon, or opened with it."""
-        if self.boot_frame.winfo_ismapped() or self.ocr_engine is None:
+        if self.screen is self.boot_frame or self.ocr_engine is None:
             self.startup_paths += paths
         elif self.root.grab_current() is not None:
             return  # a question is waiting for its answer
@@ -353,7 +354,7 @@ class LabelMinerApp:
         finished or there is none. False if it isn't, or the user stays."""
         if self.can("again"):
             self.new_batch()
-        return self.select_frame.winfo_ismapped() or self.settings_open
+        return self.screen is self.select_frame or self.settings_open
 
     def _loading_failed(self, error):
         self.boot_progress.stop()
@@ -393,7 +394,7 @@ class LabelMinerApp:
     # ---- Choosing photos ----------------------------------------------------
 
     def can_choose_photos(self):
-        return self.select_frame.winfo_ismapped() or self.settings_open or self.can("again")
+        return self.screen is self.select_frame or self.settings_open or self.can("again")
 
     def choose_photos(self):
         """From the menu bar, on whichever screen the user is."""
@@ -682,7 +683,7 @@ class LabelMinerApp:
     def can(self, action):
         """Whether the main window offers this now (see next_step.NextStep.actions)."""
         step = self.shown_step
-        return self.work_frame.winfo_ismapped() and step is not None and action in step.actions
+        return self.screen is self.work_frame and step is not None and action in step.actions
 
     def _show_next_step(self):
         """Keep the panel at the top in step with the batch."""
@@ -712,7 +713,7 @@ class LabelMinerApp:
         that only happens when the button is pressed (open_review). Wrapped in
         try/finally so one error can't stop it for the rest of the session."""
         try:
-            if self.work_frame.winfo_ismapped():
+            if self.screen is self.work_frame:
                 self._show_next_step()
             elif self.settings["appearance"] == "system":
                 self._follow_the_computer()
