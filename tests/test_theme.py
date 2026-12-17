@@ -23,5 +23,5 @@ def test_text_can_be_read(look):
         for surface in ("background", "card", "card_hover"):
             ratio = contrast(getattr(look, text), getattr(look, surface))
             assert ratio >= 4.5, f"{text} on {surface}: {ratio:.2f}"
-    for green in (look.approve, look.approve_hover):
+    for green in (look.approve, look.approve_hover, look.approve_pressed):
         assert contrast("#ffffff", green) >= 4.5

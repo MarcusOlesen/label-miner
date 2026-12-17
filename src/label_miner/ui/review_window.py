@@ -3,7 +3,7 @@
 import threading
 import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from tkinter import ttk
 from urllib.parse import quote
 
 from ..config import SHOP_URL
@@ -12,6 +12,7 @@ from ..pipeline import with_remembered_choice
 from ..review import review_question
 from ..shop import SHOP_WARNING_CATEGORIES, forget_failure, format_combined_price, look_up_product
 from ..system import IS_MAC
+from .dialogs import ask, choose, tell
 from .photo_view import PhotoView
 from .product_cards import ProductCards
 from .theme import (
@@ -64,7 +65,7 @@ class ReviewWindow:
         # ✕ on the batch review just closes the window - the item stays
         # where it was (edits included) and "Gennemse labels" on the main
         # window brings it back. On a reopened row it means "Luk".
-        self.window.protocol("WM_DELETE_WINDOW", self.skip if standalone else self.close_window)
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
         set_window_icon(self.window)
         style_title_bar(self.window)
         self.colors = palette(self.window)
@@ -245,6 +246,7 @@ class ReviewWindow:
             self.confirm,
             self.colors.approve,
             self.colors.approve_hover,
+            self.colors.approve_pressed,
         )
         self.approve_button.grid(row=0, column=0, sticky="nsew")
         self.skip_button = ttk.Button(
@@ -589,6 +591,13 @@ class ReviewWindow:
         self.record = None
         self.window.withdraw()
 
+    def close(self):
+        """✕, see __init__."""
+        if self.standalone:
+            self.skip()
+        else:
+            self.close_window()
+
     def close_window(self):
         """✕ on the batch review: hide, but keep the current item and any
         typed edits, to continue later via "Gennemse labels"."""
@@ -611,17 +620,16 @@ class ReviewWindow:
             return
         fields = self.read_fields()
         fields["stand"] = fields["stand"].upper()
-        if fields["stand"] not in VALID_STANDS and not messagebox.askyesno(
+        if fields["stand"] not in VALID_STANDS and not ask(
+            self.window,
             "Tjek STAND",
             (f'STAND står som "{fields["stand"]}".' if fields["stand"] else "Der står ingen STAND.")
-            + " Den skal normalt være A, B eller C.\n\nGodkend alligevel?",
-            parent=self.window,
+            + " Den skal normalt være A, B eller C.",
+            "Godkend alligevel",
         ):
             return
         if self._antal_counts() and fields["antal"] and not fields["antal"].isdigit():
-            messagebox.showwarning(
-                "Tjek Antal", "Antal skal være et tal, fx 2 – eller tomt.", parent=self.window
-            )
+            tell(self.window, "Tjek Antal", "Antal skal være et tal, fx 2 – eller tomt.")
             return
         is_part = bool(item_part(fields["mk_varenummer"], fields["varenavn"]) or self.record.label.part)
         if (
@@ -629,10 +637,11 @@ class ReviewWindow:
             and self.selected_candidate is None
             and not fields["price"]
             and not is_part
-            and not messagebox.askyesno(
+            and not ask(
+                self.window,
                 "Ingen vare valgt",
-                "Du har ikke valgt en vare fra hjemmesiden, så der er ingen pris.\n\nGodkend alligevel?",
-                parent=self.window,
+                "Du har ikke valgt en vare fra hjemmesiden, så der er ingen pris.",
+                "Godkend alligevel",
             )
         ):
             return
@@ -673,10 +682,11 @@ class ReviewWindow:
     def _retry(self):
         if self.record is None:
             return
-        if self.fields_changed() and not messagebox.askokcancel(
+        if self.fields_changed() and not ask(
+            self.window,
             "Læs billedet igen?",
             "Dine rettelser i felterne bliver overskrevet, når billedet læses igen.",
-            parent=self.window,
+            "Læs igen",
         ):
             return
         record = self.record
@@ -695,14 +705,15 @@ class ReviewWindow:
         """Move on without saving - but never silently throw away edits:
         if any field was changed, ask whether to keep them."""
         if self.fields_changed():
-            answer = messagebox.askyesnocancel(
+            answer = choose(
+                self.window,
                 "Gem ændringerne?",
-                "Du har rettet i felterne. Vil du gemme ændringerne?",
-                parent=self.window,
+                "Du har rettet i felterne. Gemmer du ikke, går rettelserne tabt.",
+                ("Gem", "Gem ikke"),
             )
             if answer is None:
                 return
-            if answer:
+            if answer == 0:
                 self.confirm()
                 return
         record = self.record

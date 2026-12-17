@@ -34,6 +34,30 @@ def use_sharp_text() -> None:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
 
 
+def is_dark() -> bool:
+    """Whether the computer is set to a dark look. If that can't be told, yes:
+    the look the app had before it followed the computer."""
+    if IS_MAC:
+        from . import mac
+
+        return mac.is_dark()
+    if IS_WINDOWS:
+        import winreg
+
+        path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return not winreg.QueryValueEx(key, "AppsUseLightTheme")[0]
+    return True
+
+
+def translate_menus() -> None:
+    """Give the items a Mac puts in the menu bar itself Danish names."""
+    if IS_MAC:
+        from . import mac
+
+        mac.translate_menus()
+
+
 def set_title_bar(window, dark: bool) -> None:
     """Make a Tk window's title bar dark or light, like the window under it,
     whatever the system's own look is. Older systems just keep theirs."""

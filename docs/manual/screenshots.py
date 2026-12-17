@@ -34,7 +34,7 @@ from capture import annotate, grab_window  # noqa: E402
 
 from label_miner.ocr import load_label_photo  # noqa: E402
 from label_miner.ui import app as app_module  # noqa: E402
-from label_miner.ui import review_window  # noqa: E402
+from label_miner.ui import dialogs, review_window, theme  # noqa: E402
 from label_miner.ui.theme import apply_theme  # noqa: E402
 
 SHOTS = demo_data.BUILD / "manual-screenshots"
@@ -68,8 +68,9 @@ class Session:
         engine = demo_data.ocr_engine()
         app_module.LabelMinerApp.load_ocr_engine = lambda app: setattr(app, "ocr_engine", engine)
         app_module.clean_up_old_extract_dirs = lambda *args: []  # leave %TEMP% alone
-        for name in ("askyesno", "askyesnocancel", "askokcancel"):
-            setattr(review_window.messagebox, name, lambda *args, **kwargs: True)
+        for module in (dialogs, review_window):
+            module.choose = lambda *args, **kwargs: 0  # every question: the first button
+        theme.is_dark = lambda: True  # the manual shows the dark look, however this computer is set
 
         self.root = app_module.TkinterDnD.Tk() if app_module.TkinterDnD is not None else tk.Tk()
         self.app = app_module.LabelMinerApp(self.root, theme_applied=apply_theme(self.root))
@@ -218,7 +219,7 @@ def steps(s, out, result):
                 (4, left_of(s.box(rows["stk_from_antal"][1]), d(24))),
                 (5, left_of(s.box(rows["shop_lookup"][1]), d(24))),
                 (6, left_of(s.box(rows["remember_choices"][1]), d(24))),
-                (7, left_of(s.box(rows["appearance"][1]), d(24))),
+                (7, left_of(s.box(settings.appearance_choices["system"]), d(24))),
             ],
         ),
     )

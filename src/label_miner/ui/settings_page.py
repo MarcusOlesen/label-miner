@@ -2,10 +2,11 @@
 a back arrow (or Esc) to return - not a window of its own."""
 
 from pathlib import Path
-from tkinter import BooleanVar, filedialog, messagebox, ttk
+from tkinter import BooleanVar, StringVar, filedialog, ttk
 
 from ..choices import save_choices
 from ..settings import save_settings
+from .dialogs import ask
 from .next_step import count_of
 from .theme import FONT_SECTION, IconButton, Tooltip, switch_style
 
@@ -83,12 +84,7 @@ class SettingsPage(ttk.Frame):
         self.forget_button.grid(row=row, column=3, sticky="e", pady=5)
 
         self._section("Udseende")
-        self._switch(
-            "appearance",
-            "Mørkt udseende",
-            is_on=lambda: self.settings["appearance"] == "dark",
-            turn=self._set_appearance,
-        )
+        self._appearance_row()
         self.refresh()
 
     def _next_row(self):
@@ -99,7 +95,7 @@ class SettingsPage(ttk.Frame):
             row=self._next_row(), column=0, columnspan=4, sticky="w", pady=(16, 2)
         )
 
-    def _switch(self, key, text, is_on=None, turn=None):
+    def _switch(self, key, text):
         """One setting: its name, a ? with what it does (see HELP), and a
         switch. Clicking the name works like clicking the switch."""
         row = self._next_row()
@@ -109,15 +105,13 @@ class SettingsPage(ttk.Frame):
             help_icon = IconButton(self.table, "", "?", 11)
             help_icon.grid(row=row, column=1, sticky="w", padx=(2, 0), pady=5)
             self.tooltips[key] = Tooltip(help_icon, HELP[key])
-        variable = BooleanVar(self, value=is_on() if is_on else self.settings[key])
-
-        def changed():
-            if turn:
-                turn(variable.get())
-            else:
-                self.change(key, variable.get())
-
-        switch = ttk.Checkbutton(self.table, variable=variable, command=changed, style=switch_style())
+        variable = BooleanVar(self, value=self.settings[key])
+        switch = ttk.Checkbutton(
+            self.table,
+            variable=variable,
+            command=lambda: self.change(key, variable.get()),
+            style=switch_style(),
+        )
         switch.variable = variable  # Tk forgets a variable nobody else holds on to
         switch.grid(row=row, column=3, sticky="e", pady=5)
         name.bind("<Button-1>", lambda event: switch.invoke())  # does nothing while disabled
@@ -144,9 +138,24 @@ class SettingsPage(ttk.Frame):
         save_settings(self.settings)
         self.refresh()
 
-    def _set_appearance(self, dark):
-        self.change("appearance", "dark" if dark else "light")
-        self.on_appearance()
+    def _appearance_row(self):
+        row = self._next_row()
+        ttk.Label(self.table, text="Lyst eller mørkt").grid(row=row, column=0, sticky="w", pady=5)
+        choices = ttk.Frame(self.table)
+        choices.grid(row=row, column=1, columnspan=3, sticky="e", pady=5)
+        self.appearance = StringVar(self, value=self.settings["appearance"])
+
+        def changed():
+            self.change("appearance", self.appearance.get())
+            self.on_appearance()
+
+        self.appearance_choices = {}
+        for value, text in (("system", "Som computeren"), ("light", "Lyst"), ("dark", "Mørkt")):
+            choice = ttk.Radiobutton(
+                choices, text=text, value=value, variable=self.appearance, command=changed
+            )
+            choice.pack(side="left", padx=(12 if self.appearance_choices else 0, 0))
+            self.appearance_choices[value] = choice
 
     def refresh(self):
         """Show the details as the settings are now: the chosen folder, how
@@ -177,10 +186,11 @@ class SettingsPage(ttk.Frame):
 
     def _forget_choices(self):
         remembered = count_of(len(self.choices), "vare", "varer")
-        if self.choices and messagebox.askyesno(
-            "Glem husket valg?",
-            f"Programmet har husket {remembered} til labels. Vil du glemme dem alle? Det kan ikke fortrydes.",
-            parent=self,
+        if self.choices and ask(
+            self.winfo_toplevel(),
+            "Glem huskede varer?",
+            f"Programmet har husket {remembered} til labels. Det kan ikke fortrydes.",
+            "Glem alle",
         ):
             self.choices.clear()
             save_choices(self.choices)

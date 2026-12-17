@@ -17,7 +17,7 @@ except ImportError:  # optional: the dark theme
     sv_ttk = None
 
 from ..config import MANUAL_NAME
-from ..system import BASE_FONT_SIZE, FONT_FAMILY, IS_MAC, open_file, set_title_bar
+from ..system import BASE_FONT_SIZE, FONT_FAMILY, IS_MAC, is_dark, open_file, set_title_bar
 from ..util import REPO_ROOT, debug_log, resource_path
 
 # ---- Fonts and colours ------------------------------------------------------
@@ -57,6 +57,7 @@ class Palette:
     # it can't be mistaken for anything else
     approve: str = "#238636"
     approve_hover: str = "#1c6e2c"
+    approve_pressed: str = "#155724"
 
 
 DARK = Palette(
@@ -107,9 +108,16 @@ def switch_style():
     return "Switch.TCheckbutton" if sv_ttk is not None else "TCheckbutton"
 
 
+def look(appearance):
+    """The look the setting "appearance" means right now: "dark" or "light"."""
+    if appearance == "system":
+        return "dark" if is_dark() else "light"
+    return appearance
+
+
 def apply_theme(root, appearance="dark"):
-    """Apply the sv-ttk theme, dark or light (``appearance``), and the app's
-    own styles on top of it. Returns True if sv-ttk is installed. Can be
+    """Apply the sv-ttk theme, dark or light (see look), and the app's own
+    styles on top of it. Returns True if sv-ttk is installed. Can be
     called again to switch between dark and light: widgets made with these
     styles follow by themselves.
 
@@ -119,7 +127,7 @@ def apply_theme(root, appearance="dark"):
         # The theme would also call this, which writes its two colours into
         # every widget there is - over the styles' own
         root.tk.call("proc", "tk_setPalette", "args", "")
-        sv_ttk.set_theme(appearance, root)
+        sv_ttk.set_theme(look(appearance), root)
         # Its fonts are Windows 11's, in pixels: smaller the sharper the screen
         for name, font in (("Body", FONT_BODY), ("BodyStrong", FONT_STRONG), ("Caption", FONT_SMALL)):
             root.tk.call("font", "configure", f"SunValley{name}Font", "-family", font[0], "-size", font[1])
@@ -262,11 +270,12 @@ def icon_glyph(widget, fluent_code, fallback, size=15):
 class IconButton(tk.Label):
     """A clickable icon with no button around it, lighting up under the mouse
     (see icon_glyph). Without a command it only shows something, like the ?
-    with a Tooltip."""
+    with a Tooltip. Tab reaches both kinds."""
 
     def __init__(self, parent, fluent_code, fallback, size, command=None):
         text, font = icon_glyph(parent, fluent_code, fallback, size)
         super().__init__(parent, text=text, font=font, cursor="hand2", padx=4, pady=2)
+        self.configure(takefocus=1, highlightthickness=1)
         self.recolour()
         self.bind("<Enter>", lambda event: self.configure(foreground=palette(self).text), add="+")
         self.bind("<Leave>", lambda event: self.recolour(), add="+")
@@ -275,7 +284,6 @@ class IconButton(tk.Label):
         if command is not None:
             self.bind("<Button-1>", lambda event: command(), add="+")
             self.bind("<space>", lambda event: command(), add="+")
-            self.configure(takefocus=1, highlightthickness=1)
 
     def recolour(self):
         colors = palette(self)
@@ -292,7 +300,7 @@ class FilledButton(tk.Label):
     buttons can be given one, so this is a label that works like a button:
     with the mouse, and with Tab and space."""
 
-    def __init__(self, parent, text, command, color, hover_color):
+    def __init__(self, parent, text, command, color, hover_color, pressed_color):
         super().__init__(
             parent,
             text=text,
@@ -308,8 +316,10 @@ class FilledButton(tk.Label):
             pady=8,
         )
         self.command = command
+        self.color, self.hover_color = color, hover_color
         self.bind("<Enter>", lambda event: self._fill(hover_color))
         self.bind("<Leave>", lambda event: self._fill(color))
+        self.bind("<ButtonPress-1>", lambda event: self._fill(pressed_color))
         self.bind("<ButtonRelease-1>", self._released)
         self.bind("<space>", lambda event: self.command())
 
@@ -318,7 +328,9 @@ class FilledButton(tk.Label):
 
     def _released(self, event):
         # Moving off the button before letting go cancels the click
-        if 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height():
+        inside = 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height()
+        self._fill(self.hover_color if inside else self.color)
+        if inside:
             self.command()
 
 
@@ -353,7 +365,7 @@ def status_icon(widget, kind, size=16):
 
 class Tooltip:
     """A small box of text shown while the mouse rests on a widget, or right
-    away when it is clicked."""
+    away when it is clicked or reached with Tab."""
 
     DELAY = 300  # ms
     WIDTH = 340  # px the text wraps at
@@ -366,6 +378,8 @@ class Tooltip:
         widget.bind("<Enter>", self._schedule, add="+")
         widget.bind("<Leave>", self.hide, add="+")
         widget.bind("<Button-1>", self.show, add="+")
+        widget.bind("<FocusIn>", self.show, add="+")
+        widget.bind("<FocusOut>", self.hide, add="+")
 
     def _schedule(self, event=None):
         self._cancel()

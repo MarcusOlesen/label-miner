@@ -47,7 +47,8 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
     from openpyxl import load_workbook
 
     from label_miner.ui import app as app_module
-    from label_miner.ui import settings_page
+    from label_miner.ui import settings_page, theme
+    from label_miner.ui.theme import DARK, palette
 
     photos = ["24-9/IMG_0302.HEIC", "24-9/IMG_0276.HEIC", "24-9/IMG_0283.HEIC", "15-9/IMG_9164.HEIC"]
     batch = tmp_path / "e2e"
@@ -104,13 +105,19 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         opened = []
         monkeypatch.setattr(app_module, "open_file", opened.append)
         # The light look and back: the icons follow
-        settings.rows["appearance"][1].invoke()
+        settings.appearance_choices["light"].invoke()
         root.update()
         assert load_settings()["appearance"] == "light"
         light_background = app.settings_button.cget("background")
-        settings.rows["appearance"][1].invoke()
+        settings.appearance_choices["dark"].invoke()
         root.update()
         assert app.settings_button.cget("background") != light_background
+        # As the computer is: the app follows when that changes
+        settings.appearance_choices["system"].invoke()
+        for dark in (False, True):
+            monkeypatch.setattr(theme, "is_dark", lambda dark=dark: dark)
+            app._follow_the_computer()
+            assert (palette(root) is DARK) == dark
         app.begin_processing(sorted(batch.iterdir()))
         assert not app.settings_open  # the batch is made with the settings as they are
         run_until(root, lambda: not app.processing and app.photos_read >= len(photos))

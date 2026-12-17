@@ -2,4 +2,4 @@
 
 # The only place the version is written: pushing a new one to main publishes it
 # (see .github/workflows/release.yml)
-__version__ = "3.2"
+__version__ = "3.3"

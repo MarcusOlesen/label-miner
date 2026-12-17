@@ -10,7 +10,7 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, replace
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -40,15 +40,19 @@ from ..settings import load_settings
 from ..shop import forget_failure
 from ..system import IS_MAC, open_file
 from ..util import debug_log
+from .dialogs import ask, tell
+from .menu_bar import MenuBar
 from .next_step import Batch, count_of, next_step
 from .results_list import ResultsList
 from .review_window import ReviewWindow
 from .settings_page import SettingsPage
 from .theme import (
+    DARK,
     IconButton,
     accent_button_style,
     apply_theme,
     center_window,
+    look,
     open_manual,
     palette,
     set_window_icon,
@@ -128,6 +132,7 @@ class LabelMinerApp:
             # not as arguments; and Cmd+Q must clean up like closing the window
             self.root.createcommand("::tk::mac::OpenDocument", self._opened_with)
             self.root.createcommand("::tk::mac::Quit", self.on_close)
+            MenuBar(self)
         self._show_screen(self.boot_frame)
 
         self.root.after(100, self._poll)
@@ -169,6 +174,7 @@ class LabelMinerApp:
         self.boot_progress = ttk.Progressbar(center, mode="indeterminate", length=280)
         self.boot_progress.pack()
         ttk.Label(center, textvariable=self.status, style="Muted.TLabel").pack(pady=(12, 0))
+        self.boot_problem = ttk.Label(center, wraplength=460, justify="center")
         # Only shown if loading fails, so a broken OCR install doesn't leave
         # the user staring at a spinner that will never finish
         self.boot_retry_button = ttk.Button(center, text="Prøv igen", command=self._retry_load_ocr_engine)
@@ -240,6 +246,17 @@ class LabelMinerApp:
         self._show_screen(self.settings_page)
         self.settings_page.focus_set()
         return self.settings_page
+
+    def show_settings(self):
+        """From the menu bar, on whichever screen the user is."""
+        if self.select_frame.winfo_ismapped():
+            self.open_settings()
+        elif self.work_frame.winfo_ismapped():
+            tell(
+                self.root,
+                "Indstillingerne ændres på startskærmen",
+                "Disse billeder læses med de indstillinger, der var valgt, da du startede.",
+            )
 
     def close_settings(self):
         """Back from the settings page to the start screen."""
@@ -320,21 +337,37 @@ class LabelMinerApp:
         """Mac: photos were dropped on the program's icon, or opened with it."""
         if self.boot_frame.winfo_ismapped() or self.ocr_engine is None:
             self.startup_paths += paths
-        elif self.select_frame.winfo_ismapped() or self.settings_open:
+        elif self.root.grab_current() is not None:
+            return  # a question is waiting for its answer
+        elif self._back_to_start():
             self.begin_processing(paths)
+        elif not self.can("again"):
+            tell(
+                self.root,
+                "Gør disse billeder færdige først",
+                "Når alle labels er gennemset, kan du læse flere billeder.",
+            )
+
+    def _back_to_start(self):
+        """To the start screen, ready for other photos, when the batch is
+        finished or there is none. False if it isn't, or the user stays."""
+        if self.can("again"):
+            self.new_batch()
+        return self.select_frame.winfo_ismapped() or self.settings_open
 
     def _loading_failed(self, error):
         self.boot_progress.stop()
-        self.status.set("OCR-modellerne kunne ikke indlæses.")
-        self.boot_retry_button.pack(pady=(16, 0))
-        messagebox.showerror(
-            "OCR ikke tilgængelig",
-            f"Installer OCR med: pip install rapidocr onnxruntime\n\nDetaljer: {error}",
-            parent=self.root,
+        self.status.set("Label Miner kan ikke læse labels lige nu.")
+        debug_log(f"Loading the OCR models failed: {error!r}")
+        self.boot_problem.configure(
+            text=f"Prøv igen. Hjælper det ikke, så installér Label Miner igen.\n\nFejlen var: {error}"
         )
+        self.boot_problem.pack(pady=(16, 0))
+        self.boot_retry_button.pack(pady=(16, 0))
 
     def _retry_load_ocr_engine(self):
         self.boot_retry_button.pack_forget()
+        self.boot_problem.pack_forget()
         self.status.set("Indlæser OCR-modellerne...")
         self.boot_progress.start(50)
         threading.Thread(target=self.load_ocr_engine, daemon=True).start()
@@ -358,6 +391,14 @@ class LabelMinerApp:
             save_choices(self.choices)
 
     # ---- Choosing photos ----------------------------------------------------
+
+    def can_choose_photos(self):
+        return self.select_frame.winfo_ismapped() or self.settings_open or self.can("again")
+
+    def choose_photos(self):
+        """From the menu bar, on whichever screen the user is."""
+        if self._back_to_start():
+            self._select_images()
 
     def _select_images(self):
         image_patterns = [f"*{ext}" for ext in sorted(SUPPORTED_EXTENSIONS)]
@@ -391,27 +432,23 @@ class LabelMinerApp:
 
         if zip_paths:
             if len(zip_paths) > 1:
-                messagebox.showwarning(
-                    "Flere ZIP-filer",
-                    "Der blev valgt flere ZIP-filer - kun den første bruges.",
-                    parent=self.root,
-                )
+                tell(self.root, "Flere ZIP-filer", "Der blev valgt flere ZIP-filer. Kun den første bruges.")
             zip_path = zip_paths[0]
             self.root.configure(cursor="watch")
             self.root.update_idletasks()
             try:
                 files, extract_dir = load_images_from_zip(zip_path)
             except Exception as error:
-                messagebox.showerror("Kunne ikke åbne ZIP-filen", str(error), parent=self.root)
+                tell(self.root, "Kunne ikke åbne ZIP-filen", str(error))
                 return
             finally:
                 self.root.configure(cursor="")
             self.temp_extract_dirs.append(extract_dir)
             if not files:
-                messagebox.showwarning(
+                tell(
+                    self.root,
                     "Ingen billeder fundet",
                     "ZIP-filen indeholder ingen understøttede billedformater.",
-                    parent=self.root,
                 )
                 return
             folder_name, export_dir = derive_source_folder(
@@ -421,10 +458,10 @@ class LabelMinerApp:
             files = [path for path in paths if path.suffix.lower() in SUPPORTED_EXTENSIONS]
             if not files:
                 if paths:
-                    messagebox.showwarning(
+                    tell(
+                        self.root,
                         "Ingen billeder fundet",
                         "Ingen af filerne er understøttede billedformater.",
-                        parent=self.root,
                     )
                 return
             folder_name, export_dir = derive_source_folder(files)
@@ -445,10 +482,11 @@ class LabelMinerApp:
         if (
             not saved
             and not self.copied
-            and not messagebox.askokcancel(
+            and not ask(
+                self.root,
                 "Resultatet er ikke gemt",
-                "Resultatet er hverken gemt eller kopieret, og det forsvinder, når du læser flere billeder.",
-                parent=self.root,
+                "Det er hverken gemt eller kopieret, og det forsvinder, når du læser flere billeder.",
+                "Læs flere billeder",
             )
         ):
             return
@@ -473,6 +511,7 @@ class LabelMinerApp:
         self.review_completed = 0
         self.photos_read = 0
         self.read_durations = []
+        self.shown_step = None
         self.batch_title.configure(text=self.source_folder_name)
         self.batch_size.configure(text=count_of(len(self.files), "billede", "billeder"))
         self.results.start(self.files)
@@ -615,7 +654,7 @@ class LabelMinerApp:
     def _processing_failed(self, error):
         self.processing = False
         self.progress.stop()
-        messagebox.showerror("Kunne ikke behandle billederne", str(error), parent=self.root)
+        tell(self.root, "Kunne ikke behandle billederne", str(error))
         self.records = [record for record in self.records if record is not None]
         self._export_when_done()
 
@@ -639,6 +678,11 @@ class LabelMinerApp:
             saved_in=str(self.export_path.parent) if self.exported else "",
             failure=self.export_failure,
         )
+
+    def can(self, action):
+        """Whether the main window offers this now (see next_step.NextStep.actions)."""
+        step = self.shown_step
+        return self.work_frame.winfo_ismapped() and step is not None and action in step.actions
 
     def _show_next_step(self):
         """Keep the panel at the top in step with the batch."""
@@ -670,12 +714,28 @@ class LabelMinerApp:
         try:
             if self.work_frame.winfo_ismapped():
                 self._show_next_step()
+            elif self.settings["appearance"] == "system":
+                self._follow_the_computer()
             if self.review_window is not None and self.review_window.record is not None:
                 self.review_window.update_review_count()
         finally:
             self.root.after(200, self._poll)
 
+    def _follow_the_computer(self):
+        """The computer's look was switched, perhaps by itself in the evening.
+        Not while a batch is worked on: its windows keep the look they have."""
+        if self.theme_applied and (look("system") == "dark") != (palette(self.root) is DARK):
+            apply_theme(self.root, "system")
+
     # ---- Review -------------------------------------------------------------
+
+    def review_window_in_front(self):
+        """The review window the user is working in, if any."""
+        focus = self.root.focus_get()
+        for review in (self.review_window, *self.open_standalone_windows.values()):
+            if review is not None and focus is not None and focus.winfo_toplevel() is review.window:
+                return review
+        return None
 
     def open_review(self):
         """ "Gennemse labels": show the review window - on the item it was
@@ -741,10 +801,11 @@ class LabelMinerApp:
         if (
             window is not None
             and window.fields_changed()
-            and not messagebox.askokcancel(
+            and not ask(
+                window.window,
                 "Skift label?",
                 "Dine rettelser på den label, der er åben nu, bliver ikke gemt.",
-                parent=window.window,
+                "Skift label",
             )
         ):
             window.show()

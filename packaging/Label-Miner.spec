@@ -21,6 +21,7 @@ from PyInstaller.utils.hooks import collect_all
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 SRC = os.path.join(ROOT, "src")
 ICON = os.path.join(SRC, "label_miner", "assets", "label_miner.ico")
+MAC_ICON = os.path.join(SPECPATH, "label_miner.icns")  # drawn by make_mac_icon.py
 MANUAL = os.path.join(ROOT, "docs", "Label-Miner-Vejledning.pdf")
 with open(os.path.join(SRC, "label_miner", "__init__.py"), encoding="utf-8") as file:
     VERSION = re.search(r'__version__ = "(.+)"', file.read()).group(1)
@@ -141,14 +142,17 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name="Label Miner.app",
-        icon=ICON,
+        icon=MAC_ICON,
         bundle_identifier="dk.marcusolesen.label-miner",
         version=VERSION,
         info_plist={
             "CFBundleDisplayName": "Label Miner",
+            "NSHumanReadableCopyright": "© 2026 Marcus Olesen",
+            # The app is in Danish, so the Mac's own windows in it are too
             "CFBundleDevelopmentRegion": "da",
+            "CFBundleLocalizations": ["da"],
             "NSHighResolutionCapable": True,
-            # The light look is the app's own setting, not the Mac's
+            # It has a dark look as well as a light one
             "NSRequiresAquaSystemAppearance": False,
             # Photos and zip files can be dropped on the icon, but double-clicking
             # one still opens the program it did before

@@ -143,10 +143,10 @@ def test_skipping_with_edits_asks_and_can_discard(review, dialogs):
     rec = window.record
     before = copy.deepcopy(rec)
     window.select_candidate(1)
-    answers["askyesnocancel"] = None  # "Annuller"
+    answers["Gem ændringerne?"] = None  # "Annuller"
     window.skip()
     assert asked[-1] == "Gem ændringerne?" and window.record is rec
-    answers["askyesnocancel"] = False  # "Nej": discard
+    answers["Gem ændringerne?"] = 1  # "Gem ikke"
     window.skip()
     assert app.finished[-1] == ("IMG_0302.HEIC", False)
     assert rec == before
@@ -180,7 +180,7 @@ def test_unusual_stand_asks_before_approving(review, dialogs):
     asked, answers = dialogs
     window.load_record(record("15-9/IMG_9176.HEIC"))
     rec = window.record
-    answers["askyesno"] = False
+    answers["Tjek STAND"] = None
     window.confirm()
     assert asked[-1] == "Tjek STAND" and window.record is rec
     window.entries["stand"].delete(0, tk.END)
@@ -275,7 +275,7 @@ def test_searching_only_fills_the_fields(review, dialogs, monkeypatch):
     run_refresh(window, monkeypatch)
     assert window.entries["varenavn"].get() == "Oris sofabord, marmor emperador | Ø82"
     assert rec == before
-    answers["askyesnocancel"] = False  # "Nej": discard
+    answers["Gem ændringerne?"] = 1  # "Gem ikke"
     window.skip()
     assert asked[-1] == "Gem ændringerne?"
     assert rec == before

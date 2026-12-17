@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.3 - 2026-12-17
+- The app follows the computer's dark or light setting, also when that changes by itself in the
+  evening. "Lyst eller mørkt" in the settings can still fix it to one of them. Who has changed any
+  setting before keeps the look they had.
+- Questions have buttons that say what they do, such as "Godkend alligevel" and "Gem ikke", instead
+  of yes and no. Where something could be lost or approved by mistake, Enter cancels.
+- On a Mac:
+  - A menu bar in Danish with everything the app can do, and the usual shortcuts. Before, it was one
+    made for developers, in English.
+  - An icon in the Mac's own shape, sharp at every size.
+  - Photos dropped on the app's icon start the next batch when the last one is finished. While there are
+    labels left to review, the app says so instead of doing nothing.
+- If the text recognition can't be started, the start screen says what to do about it.
+- The green button reacts while it is pressed, and the explanations behind ? can be reached with Tab.
+
 ## 3.2 - 2026-12-17
 - A new look for both windows. The main window has one panel that says how far the batch is and
   what to do next, with the button for it. The list has columns, keeps the photos' order and shows

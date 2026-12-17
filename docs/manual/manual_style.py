@@ -129,7 +129,7 @@ def section(title, key, kicker=None, lead=None):
     return out
 
 
-SYMBOLS = "✓✗⚠✕⚙"  # not in Segoe UI; drawn with Segoe UI Symbol
+SYMBOLS = "✓✗⚠✕⚙⌘"  # not in Segoe UI; drawn with Segoe UI Symbol
 
 
 def p(text, style=BODY):

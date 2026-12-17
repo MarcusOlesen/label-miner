@@ -154,6 +154,7 @@ src/label_miner/
   config.py       constants: shop URL, sizes, workers, export columns
   settings.py     the user's settings, kept in a small JSON file
   system.py       what differs between Windows and the Mac
+  mac.py          what Tk can't do on a Mac
   choices.py      products the user picked for a label, suggested first next time
   records.py      the typed records: Label, Candidate, ShopResult, Record
   ocr.py          OCR engine, text blocks, the label's lines in reading order
@@ -173,6 +174,8 @@ src/label_miner/
     review_window.py  one doubtful label: the question, the fields, the verdict
     product_cards.py  the webshop's suggestions
     photo_view.py     the photo: zoom, turn, crop
+    dialogs.py        questions and messages
+    menu_bar.py       the Mac's menu bar
     theme.py          colours, fonts and small shared widgets
 tests/            pytest suite, replay harness and fixtures
 tools/            regression run over a private photo set, check of the built programs

@@ -26,12 +26,12 @@ DEFAULTS = {
     "open_excel": False,
     # Remember the product picked for a label, and suggest it next time (see choices.py)
     "remember_choices": True,
-    # "dark" or "light" (see theme.apply_theme)
-    "appearance": "dark",
+    # "dark", "light" or "system": as the computer is set (see theme.look)
+    "appearance": "system",
 }
 
 # Settings that only take some values; anything else means the default
-ALLOWED_VALUES = {"appearance": {"dark", "light"}}
+ALLOWED_VALUES = {"appearance": {"system", "dark", "light"}}
 
 
 def settings_path() -> Path:

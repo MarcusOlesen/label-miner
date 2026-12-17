@@ -65,20 +65,19 @@ def pipeline_results() -> dict:
 
 @pytest.fixture
 def dialogs(monkeypatch):
-    """Answer the yes/no dialogs automatically; records what was asked."""
-    from label_miner.ui import review_window
+    """Answer the questions automatically: with the first button, or with
+    answers[title] (a button's number, or None for "Annuller"). Records the
+    titles of what was asked."""
+    from label_miner.ui import dialogs, review_window
 
     asked, answers = [], {}
 
-    def fake(kind):
-        def ask(title, message, **kwargs):
-            asked.append(title)
-            return answers.get(kind, True)
+    def choose(parent, title, *args, **kwargs):
+        asked.append(title)
+        return answers.get(title, 0)
 
-        return ask
-
-    for kind in ("askyesno", "askyesnocancel", "askokcancel"):
-        monkeypatch.setattr(review_window.messagebox, kind, fake(kind))
+    for module in (dialogs, review_window):
+        monkeypatch.setattr(module, "choose", choose)
     return asked, answers
 
 

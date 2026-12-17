@@ -257,7 +257,7 @@ def build_story(export_rows):
         ),
         (
             "Google Sheets",
-            "Klik i kolonne A i den første tomme række i arket, og tryk <b>Ctrl+V</b>. "
+            "Klik i kolonne A i den første tomme række i arket, og tryk <b>Ctrl+V</b> (<b>⌘V</b> på Mac). "
             f"{link('trin5', 'Se trin 5')}",
         ),
     ]
@@ -410,7 +410,7 @@ def build_story(export_rows):
                     ),
                     (
                         4,
-                        "<b>Godkend og næste</b> (Ctrl+Enter) gemmer og går videre.",
+                        "<b>Godkend og næste</b> (Ctrl+Enter, på Mac ⌘+Enter) gemmer og går videre.",
                     ),
                     (
                         5,
@@ -666,7 +666,7 @@ def build_story(export_rows):
                         (
                             2,
                             "<b>Kopiér resultat</b> kopierer rækkerne, så de kan sættes direkte ind i "
-                            "Google Sheets (Ctrl+V).",
+                            "Google Sheets (Ctrl+V, på Mac ⌘V).",
                         ),
                         (3, "<b>Åbn Excel-filen</b>, hvis du vil se den."),
                         (4, "<b>Læs flere billeder</b> går tilbage til start, klar til den næste mappe."),
@@ -718,7 +718,8 @@ def build_story(export_rows):
                         (
                             1,
                             "Klik i <b>kolonne A</b> i den første tomme række under de andre varer, og tryk "
-                            "<b>Ctrl+V</b>. Øverst kommer en række med mappens navn (her <i>24-9</i>).",
+                            "<b>Ctrl+V</b> (<b>⌘V</b> på Mac). Øverst kommer en række med mappens "
+                            "navn (her <i>24-9</i>).",
                         ),
                         (
                             2,
@@ -830,7 +831,11 @@ def build_story(export_rows):
                             "<b>Husk valgte varer</b> (til): en vare, du vælger til en label, foreslås "
                             "først næste gang. <b>Glem alle</b> sletter de huskede valg.",
                         ),
-                        (7, "<b>Mørkt udseende</b> (til): slå den fra for et lyst udseende."),
+                        (
+                            7,
+                            "<b>Lyst eller mørkt</b>: programmet ser ud, som computeren er sat til, "
+                            "medmindre du vælger <b>Lyst</b> eller <b>Mørkt</b> her.",
+                        ),
                     ],
                     W - img_w - GAP,
                 ),
@@ -965,7 +970,7 @@ def build_story(export_rows):
         [
             "Rækkerne havnede i de forkerte kolonner i Google Sheets",
             "Der var ikke klikket i kolonne A, før der blev sat ind.",
-            f"Fortryd (Ctrl+Z), klik i kolonne A, og sæt ind igen. {link('trin5', 'Se trin 5')}",
+            f"Fortryd (Ctrl+Z, på Mac ⌘Z), klik i kolonne A, og sæt ind igen. {link('trin5', 'Se trin 5')}",
         ],
         [
             "Mange labels skal gennemses",
