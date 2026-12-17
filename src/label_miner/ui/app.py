@@ -399,7 +399,8 @@ class LabelMinerApp:
     def choose_photos(self):
         """From the menu bar, on whichever screen the user is."""
         if self._back_to_start():
-            self._select_images()
+            # Not until the menu is closed and the start screen is drawn
+            self.root.after(100, self._select_images)
 
     def _select_images(self):
         image_patterns = [f"*{ext}" for ext in sorted(SUPPORTED_EXTENSIONS)]
