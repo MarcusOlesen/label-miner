@@ -37,6 +37,7 @@ def use_sharp_text() -> None:
 def set_title_bar(window, dark: bool) -> None:
     """Make a Tk window's title bar dark or light, like the window under it,
     whatever the system's own look is. Older systems just keep theirs."""
+    window.update_idletasks()  # a new window has no title bar to change before this
     if IS_MAC:
         with contextlib.suppress(Exception):  # tk.TclError; needs Tk 8.6.14
             window.tk.call(
@@ -46,7 +47,6 @@ def set_title_bar(window, dark: bool) -> None:
         import ctypes
 
         DWMWA_USE_IMMERSIVE_DARK_MODE = 20
-        window.update_idletasks()  # the frame exists from here on
         value = ctypes.c_int(dark)
         with contextlib.suppress(OSError, AttributeError):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(
