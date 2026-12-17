@@ -29,7 +29,7 @@ Vejledningen er `Label-Miner-Vejledning.pdf`.
 def section(changelog: str, version: str) -> str:
     """What the changelog says about a version, without its heading."""
     match = re.search(
-        rf"^## {re.escape(version)} - .*\n(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL
+        rf"^## {re.escape(version)} - [^\n]*\n(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL
     )
     if not match or not match.group(1).strip():
         raise SystemExit(f"CHANGELOG.md has no section for {version}")
