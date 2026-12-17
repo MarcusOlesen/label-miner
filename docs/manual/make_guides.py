@@ -410,7 +410,7 @@ def fotoguide():
             "bad",
             "✗  Undgå",
             [
-                (square_photo("24-9/IMG_0280.HEIC", 0.72), "Fragtseddel i billedet – gå tættere på."),
+                (square_photo("24-9/IMG_0267.HEIC", 0.72), "En anden seddel i billedet – gå tættere på."),
                 (square_photo("24-9/IMG_0289.HEIC", 0.5), "For langt væk – teksten på kassen kommer med."),
             ],
         ),
