@@ -5,6 +5,7 @@ Run only these with ``pytest -m gui``; skip them with ``pytest -m "not gui"``.
 """
 
 import copy
+import sys
 import threading
 import tkinter as tk
 from dataclasses import replace
@@ -200,13 +201,13 @@ def test_part_of_item_never_gets_a_price(review, dialogs):
 def test_zoom_and_upright_display(review, dialogs):
     window, app, record = review
     window.load_record(record("24-9/IMG_0302.HEIC"))
-    full = window.original_image.size
-    assert window.zoomed and window.display_base().size < full
-    assert window.build_edited_image().size == full  # re-reading uses the whole photo
-    window.toggle_zoom()
-    assert window.display_base().size == full
+    full = window.photo.original_image.size
+    assert window.photo.zoomed and window.photo.display_base().size < full
+    assert window.photo.edited_image().size == full  # re-reading uses the whole photo
+    window.photo.toggle_zoom()
+    assert window.photo.display_base().size == full
     window.load_record(record("24-9/IMG_0285.HEIC"))  # photographed sideways
-    width, height = window.original_image.size
+    width, height = window.photo.original_image.size
     assert width < height
 
 
@@ -450,3 +451,38 @@ def test_antal_is_only_shown_when_it_counts(review, dialogs):
     window.load_record(record("4-11/IMG_0974.JPG"))
     window.window.update_idletasks()
     assert window.entries["antal"].winfo_ismapped()
+
+
+def test_everything_that_is_approved_can_be_seen(review, dialogs):
+    """However many suggestions there are, they scroll on their own: every
+    field, and the approve button, stay inside the window - also when it is
+    as small as it gets."""
+    window, app, record = review
+    rec = record("24-9/IMG_0302.HEIC")
+    rec.candidates = rec.candidates * 3
+    smallest = "x".join(str(side) for side in window.window.minsize())
+    for size in ("", smallest):
+        if size:
+            window.window.geometry(size)
+        window.load_record(rec)
+        for _ in range(3):
+            window.window.update()
+        top = window.window.winfo_rooty()
+        bottom = top + window.window.winfo_height()
+        for widget in (*window.entries.values(), window.approve_button):
+            assert top <= widget.winfo_rooty()
+            assert widget.winfo_rooty() + widget.winfo_height() <= bottom
+        assert window.content_scrollbar.winfo_ismapped()
+
+
+def test_cards_and_approving_work_from_the_keyboard(review, dialogs):
+    window, app, record = review
+    window.load_record(record("24-9/IMG_0302.HEIC"))
+    rec = window.record
+    card = window.cards.cards[1]["frame"]
+    window.window.update()
+    card.focus_force()
+    card.event_generate("<space>")
+    assert window.selected_candidate is window.candidates[1]
+    window.window.event_generate("<Command-Return>" if sys.platform == "darwin" else "<Control-Return>")
+    assert rec.warnings == [] and app.finished[-1] == ("IMG_0302.HEIC", True)

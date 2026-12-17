@@ -1,0 +1,84 @@
+"""What differs between Windows and the Mac - everything else is the same code.
+
+(Linux works too, for development: it takes the Mac's way of doing things,
+apart from the fonts.)
+"""
+
+import contextlib
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+IS_WINDOWS = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+
+# The system's own font, and the size (points) its programs use for text: a
+# point is 1/72" on a Mac's screen and 1/96" on Windows, hence the difference.
+if IS_WINDOWS:
+    FONT_FAMILY, BASE_FONT_SIZE = "Segoe UI", 10
+elif IS_MAC:
+    FONT_FAMILY, BASE_FONT_SIZE = ".AppleSystemUIFont", 13
+else:
+    FONT_FAMILY, BASE_FONT_SIZE = "DejaVu Sans", 10
+
+
+def use_sharp_text() -> None:
+    """Draw at the screen's own resolution. Without this Windows enlarges the
+    finished picture on a laptop set to 125 or 150 %, which is blurry. Must be
+    called before the first window is made."""
+    if IS_WINDOWS:
+        import ctypes
+
+        with contextlib.suppress(OSError, AttributeError):
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+
+
+def open_file(path: Path) -> None:
+    """Open a file in the program the user has chosen for it. Raises OSError
+    if that isn't possible."""
+    if IS_WINDOWS:
+        os.startfile(path)
+        return
+    result = subprocess.run(["open" if IS_MAC else "xdg-open", str(path)], capture_output=True, text=True)
+    if result.returncode:
+        raise OSError(result.stderr.strip() or f"could not open {path}")
+
+
+def data_dir() -> Path:
+    """The folder for the app's settings and remembered choices: it survives
+    updates, and isn't cleaned away like the temp folder."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return Path(appdata) / "Label Miner"
+    if IS_MAC:
+        return Path.home() / "Library" / "Application Support" / "Label Miner"
+    return Path.home() / ".config" / "label-miner"
+
+
+def process_is_running(pid: int) -> bool:
+    """True if a process with this id exists. A reused id counts as running."""
+    if not IS_WINDOWS:
+        try:
+            os.kill(pid, 0)  # signal 0 only checks
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass  # it exists, but is another user's
+        return True
+
+    import ctypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return False
+    try:
+        exit_code = ctypes.c_ulong()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+            return True
+        return exit_code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)

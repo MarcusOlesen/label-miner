@@ -1,102 +1,205 @@
 """Look and feel shared by the windows, plus window-level helpers."""
 
 import contextlib
-import os
 import sys
 import tkinter as tk
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
+
+from PIL import Image, ImageDraw, ImageTk
 
 try:
     import sv_ttk
 except ImportError:  # optional: the dark theme
     sv_ttk = None
 
-from ..config import DEFAULT_FONT, DEFAULT_FONT_FAMILY, MANUAL_NAME
+from ..config import MANUAL_NAME
+from ..system import BASE_FONT_SIZE, FONT_FAMILY, IS_MAC, open_file
 from ..util import REPO_ROOT, debug_log, resource_path
+
+# ---- Fonts and colours ------------------------------------------------------
+
+
+def _font(step, *weight):
+    return (FONT_FAMILY, BASE_FONT_SIZE + step, *weight)
+
+
+# The app's only text sizes. Importance is shown with weight and colour first,
+# and with size only for titles.
+FONT_BODY = _font(0)
+FONT_STRONG = _font(0, "bold")
+FONT_SMALL = _font(-1)
+FONT_SECTION = _font(-1, "bold")
+FONT_HEADING = _font(3, "bold")
+FONT_TITLE = _font(7, "bold")
+FONT_DISPLAY = _font(12, "bold")
+
+
+@dataclass(frozen=True)
+class Palette:
+    """The colours of one look. Every text colour can be read (a contrast of
+    at least 4.5:1) on both the background and a card; tests/test_theme.py
+    checks it."""
+
+    background: str
+    card: str  # a panel or product card, standing out from the background
+    card_hover: str
+    text: str
+    muted: str  # secondary text
+    ok: str
+    warning: str
+    error: str
+    accent: str
+    # The "approve" button, with white text: the only green, filled button, so
+    # it can't be mistaken for anything else
+    approve: str = "#238636"
+    approve_hover: str = "#1c6e2c"
+
+
+DARK = Palette(
+    background="#1c1c1c",  # sv-ttk's own, like the light one's
+    card="#2a2a2a",
+    card_hover="#353535",
+    text="#fafafa",
+    muted="#a3a9b0",
+    ok="#4cc05d",
+    warning="#e0a82e",
+    error="#ff7b72",
+    accent="#57c8ff",
+)
+LIGHT = Palette(
+    background="#fafafa",
+    card="#eeeeee",
+    card_hover="#e2e2e2",
+    text="#1c1c1c",
+    muted="#5a6068",
+    ok="#1a7431",
+    warning="#855400",
+    error="#b3261e",
+    accent="#005fb8",
+)
+
+
+def palette(widget):
+    """The colours of the look that is on now."""
+    return LIGHT if ttk.Style(widget).theme_use() == "sun-valley-light" else DARK
+
+
+def ui_scale(widget):
+    """How much larger than usual the screen draws things: 1.25 on a Windows
+    laptop set to 125 %. For the few sizes given in pixels; text follows by
+    itself. A Mac does all of it by itself."""
+    return 1.0 if IS_MAC else max(widget.winfo_fpixels("1i") / 96, 1.0)
+
+
+def accent_button_style():
+    """Style name for the app's one 'primary action' button: sv-ttk's
+    Accent.TButton, or a plain button without sv-ttk."""
+    return "Accent.TButton" if sv_ttk is not None else "TButton"
+
+
+def switch_style():
+    """Style name for an on/off setting: sv-ttk's toggle switch, or a plain
+    checkbox without sv-ttk."""
+    return "Switch.TCheckbutton" if sv_ttk is not None else "TCheckbutton"
+
+
+def apply_theme(root, appearance="dark"):
+    """Apply the sv-ttk theme, dark or light (``appearance``), and the app's
+    own styles on top of it. Returns True if sv-ttk is installed. Can be
+    called again to switch between dark and light: widgets made with these
+    styles follow by themselves.
+
+    Text styles: Display, Title, Heading, Strong, Muted, Section, Ok, Warning
+    and Error.TLabel, and the same on a panel as Panel.Muted.TLabel etc."""
+    if sv_ttk is not None:
+        # The theme would also call this, which writes its two colours into
+        # every widget there is - over the styles' own
+        root.tk.call("proc", "tk_setPalette", "args", "")
+        sv_ttk.set_theme(appearance, root)
+        # Its fonts are Windows 11's, in pixels: smaller the sharper the screen
+        for name, font in (("Body", FONT_BODY), ("BodyStrong", FONT_STRONG), ("Caption", FONT_SMALL)):
+            root.tk.call("font", "configure", f"SunValley{name}Font", "-family", font[0], "-size", font[1])
+
+    style = ttk.Style(root)
+    colors = palette(root)
+    root.configure(background=colors.background)
+    style.configure(".", font=FONT_BODY)
+    root.option_add("*TEntry.font", FONT_BODY)  # an entry doesn't take its font from the style
+
+    for name, font, color in (
+        ("Display", FONT_DISPLAY, colors.text),
+        ("Title", FONT_TITLE, colors.text),
+        ("Heading", FONT_HEADING, colors.text),
+        ("Strong", FONT_STRONG, colors.text),
+        ("Muted", FONT_BODY, colors.muted),
+        ("Section", FONT_SECTION, colors.muted),
+        ("Ok", FONT_BODY, colors.ok),
+        ("Warning", FONT_BODY, colors.warning),
+        ("Error", FONT_BODY, colors.error),
+    ):
+        style.configure(f"{name}.TLabel", font=font, foreground=color)
+        style.configure(f"Panel.{name}.TLabel", font=font, foreground=color, background=colors.card)
+    style.configure("Panel.TFrame", background=colors.card)
+    for button in ("TButton", "Accent.TButton"):
+        style.configure(f"Panel.{button}", background=colors.card)
+    style.configure("Big." + accent_button_style(), font=FONT_HEADING, padding=(28, 16))
+
+    line_height = tkfont.Font(root, font=FONT_BODY).metrics("linespace")
+    style.configure("Treeview", font=FONT_BODY, rowheight=max(round(line_height * 1.8), 28))
+    style.configure("Treeview.Heading", font=FONT_SECTION)
+    # The result list's first column is an icon and a word, without the room
+    # a tree leaves for its +/- signs
+    icon_and_word = [
+        ("Treeitem.image", {"side": "left", "sticky": ""}),
+        ("Treeitem.text", {"side": "left", "sticky": ""}),
+    ]
+    style.layout(
+        "Results.Treeview.Item", [("Treeitem.padding", {"sticky": "nswe", "children": icon_and_word})]
+    )
+    style.configure("Results.Treeview.Item", padding=(8, 0, 0, 0))
+    style.configure("Results.Treeview.Cell", padding=(8, 0))
+    style.configure("Results.Treeview.Heading", padding=(8, 0))
+    return sv_ttk is not None
+
+
+# ---- Windows ----------------------------------------------------------------
 
 
 def open_manual(parent=None):
-    """Open the PDF manual: next to the .exe when installed, in build/ (made
-    by docs/manual/make_manual.py) when run from source."""
-    for folder in (Path(sys.executable).parent, REPO_ROOT / "build"):
+    """Open the PDF manual: next to the program when installed, in docs/ when
+    run from source."""
+    for folder in (Path(sys.executable).parent, resource_path(MANUAL_NAME).parent, REPO_ROOT / "docs"):
         manual = folder / MANUAL_NAME
         if manual.exists():
-            os.startfile(manual)
+            open_file(manual)
             return
     messagebox.showinfo("Label Miner", f"Vejledningen ({MANUAL_NAME}) blev ikke fundet.", parent=parent)
 
 
 def set_window_icon(window):
     icon_path = resource_path("label_miner.ico")
-    if not icon_path.exists():
-        return
+    if IS_MAC or not icon_path.exists():
+        return  # on a Mac, the program's own icon is used
     with contextlib.suppress(tk.TclError):  # .ico icons aren't supported everywhere (e.g. Linux)
         window.iconbitmap(str(icon_path))
 
 
-def resolve_tk_color(widget, color, fallback="#202020"):
-    """Resolve a Tk color to a "#rrggbb" string that PIL can actually use
-    (e.g. as a rotate() fillcolor). Tk themes - especially Windows' native
-    "vista" theme, which is what you get without sv-ttk installed - often
-    report a widget's background as a *symbolic* system color name like
-    "SystemButtonFace" rather than a hex value. Tk itself understands
-    those, but PIL does not, and PIL.Image.rotate(fillcolor=...) raises on
-    one instead of falling back to anything. Because that raise happened
-    inside a slider callback, it silently aborted the redraw before the
-    image ever updated - which looked like "rotation does nothing" - and
-    left the rotation angle set, so *every* later redraw (mirror, crop,
-    reset) hit the same crash. Going through widget.winfo_rgb() resolves
-    any Tk color name (symbolic or not) to real RGB first, so this can
-    never hand PIL something it can't parse."""
-    try:
-        r, g, b = widget.winfo_rgb(color)
-        return f"#{r >> 8:02x}{g >> 8:02x}{b >> 8:02x}"
-    except tk.TclError:
-        return fallback
-
-
-def apply_theme(root, appearance="dark"):
-    """Apply the sv-ttk sleek theme, dark or light (``appearance``), if it's
-    installed, and set a baseline font/spacing that looks reasonable even
-    without it. Returns True if sv-ttk was actually applied, so the caller
-    can hint at the missing dependency instead of leaving the old look
-    unexplained. Can be called again to switch between dark and light."""
-    sv_ttk_applied = False
-    if sv_ttk is not None:
-        sv_ttk.set_theme(appearance)
-        sv_ttk_applied = True
-
-    # Stock ttk (no theme package installed) defaults to a small system
-    # font that reads as dated - set a consistent, larger one regardless
-    # of whether sv-ttk is available, so the app never looks like this
-    # step silently did nothing.
-    root.option_add("*Font", DEFAULT_FONT)
-    style = ttk.Style(root)
-    style.configure(".", font=DEFAULT_FONT)
-    style.configure("Treeview", font=DEFAULT_FONT, rowheight=28)
-    style.configure("Treeview.Heading", font=(DEFAULT_FONT_FAMILY, 10, "bold"))
-    return sv_ttk_applied
-
-
-def shade_color(hex_color, amount):
-    """A "#rrggbb" color moved `amount` (0-1) towards white on a dark
-    color, or towards black on a light one - for card backgrounds and
-    borders that stand out slightly from the theme's own background."""
-    red, green, blue = (int(hex_color[i : i + 2], 16) for i in (1, 3, 5))
-    target = 255 if (red + green + blue) / 3 < 128 else 0
-    return "#" + "".join(
-        f"{round(channel + (target - channel) * amount):02x}" for channel in (red, green, blue)
-    )
-
-
-def accent_button_style():
-    """Style name for the app's one 'primary action' button. sv-ttk ships
-    an Accent.TButton variant; without sv-ttk installed we fall back to a
-    plain button rather than referencing a style that doesn't exist."""
-    return "Accent.TButton" if sv_ttk is not None else "TButton"
+def center_window(window, width, height, min_width, min_height):
+    """Size the window and put it in the middle of the screen. The sizes are
+    for an ordinary screen: larger where everything is (see ui_scale), but
+    never larger than the screen itself."""
+    scale = ui_scale(window)
+    screen_width, screen_height = window.winfo_screenwidth(), window.winfo_screenheight()
+    width = min(round(width * scale), screen_width - 60)
+    height = min(round(height * scale), screen_height - 100)
+    x = max((screen_width - width) // 2, 0)
+    y = max((screen_height - height) // 2 - 20, 0)
+    window.geometry(f"{width}x{height}+{x}+{y}")
+    window.minsize(min(round(min_width * scale), width), min(round(min_height * scale), height))
 
 
 def install_error_reporting(root):
@@ -121,10 +224,7 @@ def install_error_reporting(root):
     root.report_callback_exception = report
 
 
-def switch_style():
-    """Style name for an on/off setting: sv-ttk's toggle switch, or a plain
-    checkbox without sv-ttk."""
-    return "Switch.TCheckbutton" if sv_ttk is not None else "TCheckbutton"
+# ---- Icons and buttons ------------------------------------------------------
 
 
 def icon_glyph(widget, fluent_code, fallback, size=15):
@@ -135,24 +235,99 @@ def icon_glyph(widget, fluent_code, fallback, size=15):
     family = next((name for name in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if name in families), None)
     if family:
         return fluent_code, (family, size)
-    return fallback, ("Segoe UI Symbol", size + 2)
+    return fallback, (FONT_FAMILY, size + BASE_FONT_SIZE - 8)
 
 
-# sv-ttk's colours (-bg, -fg in its theme files): its themes don't report
-# them through ttk.Style.lookup
-SUN_VALLEY_COLORS = {"sun-valley-dark": ("#1c1c1c", "#fafafa"), "sun-valley-light": ("#fafafa", "#1c1c1c")}
+class IconButton(tk.Label):
+    """A clickable icon with no button around it, lighting up under the mouse
+    (see icon_glyph). Without a command it only shows something, like the ?
+    with a Tooltip."""
+
+    def __init__(self, parent, fluent_code, fallback, size, command=None):
+        text, font = icon_glyph(parent, fluent_code, fallback, size)
+        super().__init__(parent, text=text, font=font, cursor="hand2", padx=4, pady=2)
+        self.recolour()
+        self.bind("<Enter>", lambda event: self.configure(foreground=palette(self).text), add="+")
+        self.bind("<Leave>", lambda event: self.recolour(), add="+")
+        # Plain Tk widgets don't follow the theme by themselves
+        self.bind("<<ThemeChanged>>", lambda event: self.recolour(), add="+")
+        if command is not None:
+            self.bind("<Button-1>", lambda event: command(), add="+")
+            self.bind("<space>", lambda event: command(), add="+")
+            self.configure(takefocus=1, highlightthickness=1)
+
+    def recolour(self):
+        colors = palette(self)
+        self.configure(
+            background=colors.background,
+            foreground=colors.muted,
+            highlightbackground=colors.background,
+            highlightcolor=colors.text,
+        )
 
 
-def theme_colors(widget):
-    """(background, text) of the active theme, as "#rrggbb" - for the plain
-    Tk widgets (icons, cards, the photo's backdrop) that don't follow the
-    theme by themselves."""
-    style = ttk.Style(widget)
-    if style.theme_use() in SUN_VALLEY_COLORS:
-        return SUN_VALLEY_COLORS[style.theme_use()]
-    background = resolve_tk_color(widget, style.lookup("TFrame", "background") or "#1c1c1c")
-    text = resolve_tk_color(widget, style.lookup("TLabel", "foreground") or "#ffffff", "#ffffff")
-    return background, text
+class FilledButton(tk.Label):
+    """A button in a colour of its own. Neither ttk's themes nor a Mac's
+    buttons can be given one, so this is a label that works like a button:
+    with the mouse, and with Tab and space."""
+
+    def __init__(self, parent, text, command, color, hover_color):
+        super().__init__(
+            parent,
+            text=text,
+            font=FONT_HEADING,
+            background=color,
+            foreground="#ffffff",
+            cursor="hand2",
+            takefocus=1,
+            highlightthickness=2,
+            highlightbackground=color,
+            highlightcolor=palette(parent).text,
+            padx=12,
+            pady=8,
+        )
+        self.command = command
+        self.bind("<Enter>", lambda event: self._fill(hover_color))
+        self.bind("<Leave>", lambda event: self._fill(color))
+        self.bind("<ButtonRelease-1>", self._released)
+        self.bind("<space>", lambda event: self.command())
+
+    def _fill(self, color):
+        self.configure(background=color, highlightbackground=color)
+
+    def _released(self, event):
+        # Moving off the button before letting go cancels the click
+        if 0 <= event.x < self.winfo_width() and 0 <= event.y < self.winfo_height():
+            self.command()
+
+
+def status_icon(widget, kind, size=16):
+    """The picture in front of a row's status ("ok", "warning", "error" or
+    "waiting"): a filled circle with a check or an exclamation mark, or an
+    empty ring for a photo not read yet. The shape tells them apart as well
+    as the colour."""
+    colors = palette(widget)
+    detail = 8  # drawn this much larger, then scaled down: smooth edges
+    size = round(size * ui_scale(widget))
+    side = size * detail
+    image = Image.new("RGBA", (side + 6 * detail, side))  # with a gap before the word
+    draw = ImageDraw.Draw(image)
+
+    def line(points, width):
+        points = [(x * side, y * side) for x, y in points]
+        draw.line(points, fill=colors.background, width=round(width * side), joint="curve")
+
+    if kind == "waiting":
+        draw.ellipse((detail, detail, side - detail, side - detail), outline=colors.muted, width=detail)
+    else:
+        draw.ellipse((0, 0, side - 1, side - 1), fill=getattr(colors, kind))
+        if kind == "ok":
+            line([(0.28, 0.52), (0.44, 0.67), (0.72, 0.35)], 0.11)
+        else:
+            line([(0.5, 0.22), (0.5, 0.58)], 0.12)
+            draw.ellipse([value * side for value in (0.43, 0.67, 0.57, 0.81)], fill=colors.background)
+    image = image.resize((image.width // detail, size), Image.Resampling.LANCZOS)
+    return ImageTk.PhotoImage(image, master=widget)
 
 
 class Tooltip:
@@ -184,20 +359,20 @@ class Tooltip:
         self._cancel()
         if self.tip is not None:
             return
-        background, text_color = theme_colors(self.widget)
+        colors = palette(self.widget)
         tip = tk.Toplevel(self.widget)
         tip.wm_overrideredirect(True)
         tip.attributes("-topmost", True)
-        border = tk.Frame(tip, background=shade_color(background, 0.3), padx=1, pady=1)
+        border = tk.Frame(tip, background=colors.muted, padx=1, pady=1)
         border.pack()
         tk.Label(
             border,
             text=self.text,
-            font=DEFAULT_FONT,
-            background=shade_color(background, 0.1),
-            foreground=text_color,
+            font=FONT_BODY,
+            background=colors.card,
+            foreground=colors.text,
             justify="left",
-            wraplength=self.WIDTH,
+            wraplength=round(self.WIDTH * ui_scale(tip)),
             padx=12,
             pady=10,
         ).pack()

@@ -1,16 +1,15 @@
 """The user's settings, kept between runs in a small JSON file.
 
-Windows: %APPDATA%\\Label Miner\\settings.json (it survives updates and
-reinstalls, and isn't cleaned away like %TEMP%). Elsewhere:
-~/.config/label-miner/settings.json. A missing or damaged file, or one
-that can't be written, just means the defaults - the app never fails over
-its settings.
+Windows: %APPDATA%\\Label Miner\\settings.json; on a Mac:
+~/Library/Application Support/Label Miner (see system.data_dir). A missing or
+damaged file, or one that can't be written, just means the defaults - the app
+never fails over its settings.
 """
 
 import json
-import os
 from pathlib import Path
 
+from .system import data_dir
 from .util import debug_log
 
 DEFAULTS = {
@@ -36,10 +35,7 @@ ALLOWED_VALUES = {"appearance": {"dark", "light"}}
 
 
 def settings_path() -> Path:
-    appdata = os.environ.get("APPDATA")
-    if appdata:
-        return Path(appdata) / "Label Miner" / "settings.json"
-    return Path.home() / ".config" / "label-miner" / "settings.json"
+    return data_dir() / "settings.json"
 
 
 def load_settings(path: Path | None = None) -> dict:

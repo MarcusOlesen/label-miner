@@ -14,10 +14,11 @@ import zipfile
 from datetime import datetime
 from pathlib import Path
 
-from .config import EXCEL_COLUMNS, SUPPORTED_EXTENSIONS
+from .config import COPY_COLUMNS, EXCEL_COLUMNS, SUPPORTED_EXTENSIONS
 from .parsing import WHITESPACE_RE
 from .records import Record
 from .review import warning_messages
+from .system import process_is_running
 
 # The suffix Google Drive adds to a downloaded folder's zip,
 # e.g. "9-20260917T102218Z-1-001" -> "9"
@@ -72,26 +73,6 @@ def derive_source_folder(
     return datetime.now().strftime("%d-%m"), (common or Path.cwd())
 
 
-def _process_is_running(pid: int) -> bool:
-    """True if a process with this id exists (Windows). A reused id counts
-    as running - that only means a leftover folder is kept a bit longer."""
-    import ctypes
-
-    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
-    STILL_ACTIVE = 259
-    kernel32 = ctypes.windll.kernel32
-    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
-    if not handle:
-        return False
-    try:
-        exit_code = ctypes.c_ulong()
-        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
-            return True
-        return exit_code.value == STILL_ACTIVE
-    finally:
-        kernel32.CloseHandle(handle)
-
-
 def clean_up_old_extract_dirs(temp_dir: Path | None = None) -> list[Path]:
     """Delete extraction folders left behind by sessions that didn't close
     normally (a normal close removes its own). Returns the removed folders.
@@ -110,7 +91,7 @@ def clean_up_old_extract_dirs(temp_dir: Path | None = None) -> list[Path]:
         try:
             if owner_file.exists():
                 owner = int(owner_file.read_text(encoding="ascii").strip())
-                if owner == os.getpid() or _process_is_running(owner):
+                if owner == os.getpid() or process_is_running(owner):
                     continue
             elif time.time() - folder.stat().st_mtime < UNMARKED_EXTRACT_DIR_MAX_AGE:
                 continue
@@ -245,3 +226,24 @@ def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = Fa
             [WHITESPACE_RE.sub(" ", value).strip() if isinstance(value, str) else value for value in row]
         )
     return rows
+
+
+def save_excel(path: Path, rows: list[list]) -> None:
+    """Write excel_rows() as a spreadsheet: the batch's own row first, then
+    the column names, then the items."""
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    worksheet = workbook.active
+    worksheet.title = "Label Miner"
+    worksheet.append(rows[0])
+    worksheet.append(EXCEL_COLUMNS)
+    for row in rows[1:]:
+        worksheet.append(row)
+    workbook.save(path)
+
+
+def clipboard_text(rows: list[list]) -> str:
+    """excel_rows() as it is pasted into Google Sheets: tab-separated, without
+    the column names and the columns only the Excel file has."""
+    return "\n".join("\t".join(str(value) for value in row[: len(COPY_COLUMNS)]) for row in rows)

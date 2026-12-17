@@ -7,6 +7,7 @@ desktop icon) are processed as soon as the OCR models have loaded.
 import tkinter as tk
 
 from .settings import load_settings
+from .system import use_sharp_text
 from .ui.app import LabelMinerApp
 from .ui.theme import apply_theme, install_error_reporting
 
@@ -17,6 +18,7 @@ except ImportError:  # optional: drag and drop
 
 
 def main() -> None:
+    use_sharp_text()
     root = TkinterDnD.Tk() if TkinterDnD is not None else tk.Tk()
     install_error_reporting(root)
     theme_applied = apply_theme(root, load_settings()["appearance"])

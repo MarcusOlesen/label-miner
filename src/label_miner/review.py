@@ -5,7 +5,6 @@ user, so the review window shows one plain question instead, picked by
 priority, with the fields it concerns marked.
 """
 
-from .config import COLOR_ERROR, COLOR_WARNING
 from .parsing import MISSING_FIELD_NAMES
 from .records import Warning
 
@@ -18,7 +17,7 @@ def warning_messages(warnings: list[Warning]) -> list[str]:
 def review_question(warnings: list[Warning], part: str = "") -> dict | None:
     """The one thing the user is asked about a label, in plain Danish.
 
-    Returns {"title", "detail", "fields", "others", "color"}: "fields" are
+    Returns {"title", "detail", "fields", "others", "severity"}: "fields" are
     the entry fields to mark, "others" the remaining warnings (shown
     smaller). None when there is nothing to review.
     """
@@ -38,7 +37,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             + '\nTryk "Læs billedet igen", eller skriv felterne ud fra billedet.',
             "fields": list(MISSING_FIELD_NAMES),
             "others": others("error"),
-            "color": COLOR_ERROR,
+            "severity": "error",
         }
     if "conflict" in by_category:
         return {
@@ -46,7 +45,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": by_category["conflict"][0],
             "fields": ["mk_varenummer", "varenavn"],
             "others": others("conflict"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "missing" in by_category:
         missing = [
@@ -68,7 +67,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": detail,
             "fields": missing,
             "others": others("missing", "partial"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "suspicious" in by_category:
         message = by_category["suspicious"][0]
@@ -78,7 +77,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": message.rstrip(".") + (". Ret den til A, B eller C." if field == "stand" else "."),
             "fields": [field],
             "others": others("suspicious"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "part" in by_category:
         return {
@@ -88,7 +87,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "others": [
                 message for category, message in warnings if category not in ("part", "variant", "by_name")
             ],
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "by_number" in by_category:
         return {
@@ -96,7 +95,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": by_category["by_number"][0],
             "fields": ["varenavn"],
             "others": others("by_number"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "by_name" in by_category:
         return {
@@ -104,7 +103,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": by_category["by_name"][0],
             "fields": [],
             "others": others("by_name"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "variant" in by_category:
         return {
@@ -113,7 +112,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "Vælg den vare der passer til labelen.",
             "fields": [],
             "others": others("variant"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     if "not_found" in by_category:
         return {
@@ -121,7 +120,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
             "detail": "Tjek nummer og navn på billedet. Prisen skal skrives manuelt.",
             "fields": ["price"],
             "others": others("not_found"),
-            "color": COLOR_WARNING,
+            "severity": "warning",
         }
     category, message = warnings[0]
     return {
@@ -129,5 +128,5 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
         "detail": message,
         "fields": ["price"] if category == "shop" else [],
         "others": [other for _, other in warnings[1:]],
-        "color": COLOR_WARNING,
+        "severity": "warning",
     }

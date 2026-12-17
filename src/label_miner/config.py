@@ -45,19 +45,3 @@ EXCEL_COLUMNS = [
     "Image name",
 ]
 COPY_COLUMNS = EXCEL_COLUMNS[:-2]
-
-# ---- Look -----------------------------------------------------------------
-
-DEFAULT_FONT_FAMILY = "Segoe UI"
-DEFAULT_FONT = (DEFAULT_FONT_FAMILY, 10)
-
-# Status colours, shared by the result list and the review window so the same
-# problem looks the same everywhere.
-COLOR_OK = "#3fb950"
-COLOR_WARNING = "#d29922"
-COLOR_ERROR = "#f85149"
-COLOR_MUTED = "#9aa0a6"
-# The review window's "approve" button: the only green, filled button there,
-# so it can't be mistaken for anything else.
-COLOR_APPROVE = "#238636"
-COLOR_APPROVE_ACTIVE = "#2ea043"

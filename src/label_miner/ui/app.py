@@ -1,7 +1,6 @@
-"""The main window: loading, the batch of photos, the result list and export."""
+"""The main window: loading, choosing photos, the batch being read, and the export."""
 
 import json
-import os
 import queue
 import shutil
 import sys
@@ -23,52 +22,46 @@ except ImportError:  # optional: drag and drop
     TkinterDnD = None
 from ..batch import (
     clean_up_old_extract_dirs,
+    clipboard_text,
     derive_source_folder,
     excel_rows,
     export_directory,
-    format_duration,
     load_images_from_zip,
+    save_excel,
     unique_export_path,
 )
 from ..choices import load_choices, remember_choice, save_choices
-from ..config import (
-    APP_VERSION,
-    COLOR_ERROR,
-    COLOR_MUTED,
-    COLOR_OK,
-    COLOR_WARNING,
-    COPY_COLUMNS,
-    DEFAULT_FONT_FAMILY,
-    EXCEL_COLUMNS,
-    OCR_WORKERS,
-    SUPPORTED_EXTENSIONS,
-)
+from ..config import APP_VERSION, OCR_WORKERS, SUPPORTED_EXTENSIONS
 from ..ocr import create_ocr_engine, remove_temporary_files, save_temporary_png
 from ..pipeline import extract_label, look_up_again
 from ..records import Record
 from ..review import warning_messages
-from ..settings import load_settings, save_settings
+from ..settings import load_settings
 from ..shop import forget_failure
+from ..system import IS_MAC, open_file
 from ..util import debug_log
+from .next_step import Batch, count_of, next_step
+from .results_list import ResultsList
 from .review_window import ReviewWindow
+from .settings_page import SettingsPage
 from .theme import (
-    Tooltip,
+    IconButton,
     accent_button_style,
     apply_theme,
-    icon_glyph,
+    center_window,
     open_manual,
+    palette,
     set_window_icon,
-    switch_style,
-    theme_colors,
 )
+
+ROW_HINT = "Dobbeltklik på en række for at rette den."
 
 
 class LabelMinerApp:
     def __init__(self, root, theme_applied=True):
         self.root = root
         self.root.title(f"Label Miner {APP_VERSION}")
-        self._center_window(860, 600)
-        self.root.minsize(700, 480)
+        center_window(self.root, 1000, 660, 760, 480)
         set_window_icon(self.root)
 
         self.theme_applied = theme_applied
@@ -85,59 +78,58 @@ class LabelMinerApp:
         self.price_cache_lock = threading.Lock()
         # Product photos for the review window's suggestion cards, by URL
         self.thumbnail_cache = {}
-        self.loading = True
         self.processing = False
         self.source_folder_name = ""
         self.export_dir = None
         self.exported = False
         self.export_path = None
+        self.export_failure = ""  # why the last save failed, in Danish
+        self.copied = False
         self.temp_extract_dirs = []
         self.review_queue = queue.Queue()
         self.review_window = None
-        # Tracks standalone editors opened via reopen_record_review, keyed
-        # by id(record) - lets a second double-click on the same row (e.g.
-        # while a "Prøv igen" retry it just kicked off is still running in
-        # the background, see _retry()/_retry_finished) bring the existing
-        # editor forward instead of opening a second one that could race
-        # the first (or the in-flight retry thread) writing to the same
-        # record dict.
+        # Tracks standalone editors opened via open_record, keyed by
+        # id(record) - lets a second double-click on the same row (e.g.
+        # while a "Læs billedet igen" it just kicked off is still running in
+        # the background, see _retry_finished) bring the existing editor
+        # forward instead of opening a second one that could race the first
+        # (or the in-flight retry thread) writing to the same record.
         self.open_standalone_windows = {}
         self.review_total = 0
         self.review_completed = 0
-        self.work_total = 0
-        self.work_completed = 0
-        self.work_durations = []
-        self.progress_info = tk.StringVar(value="")
+        self.photos_read = 0
+        self.read_durations = []
+        self.rereading = 0  # photos being read again in the background
+        self.shown_step = None  # see _show_next_step
 
         self.status = tk.StringVar(value="Indlæser OCR-modellerne...")
-        self.selected_count = tk.StringVar(value="Valgte billeder: 0")
-        # Kept between runs (see settings.py and choices.py)
+        # Kept between runs (see settings.py and choices.py). The worker
+        # threads read the settings from this dict, never from the window.
         self.settings = load_settings()
         self.choices = load_choices()
-        # The settings window's switches (see settings.DEFAULTS, _save_settings)
-        self.stk_from_antal = tk.BooleanVar(value=self.settings["stk_from_antal"])
-        self.shop_lookup = tk.BooleanVar(value=self.settings["shop_lookup"])
-        self.save_excel = tk.BooleanVar(value=self.settings["save_excel"])
-        self.export_folder = tk.StringVar(value=self.settings["export_folder"])
-        self.open_excel = tk.BooleanVar(value=self.settings["open_excel"])
-        self.remember_choices = tk.BooleanVar(value=self.settings["remember_choices"])
-        self.dark_appearance = tk.BooleanVar(value=self.settings["appearance"] == "dark")
-        # The plain Tk icons, recoloured when the look changes (see _icon)
-        self.icons = []
+        # Photos opened with the program before it was ready for them
+        self.startup_paths = [arg for arg in sys.argv[1:] if not arg.startswith("--") and Path(arg).exists()]
 
-        # The window shows one of three "screens" at a time: a boot screen
-        # while the OCR models load, a select screen with one big button,
-        # and the work screen (results, export) while photos are processed -
-        # rather than one crowded window with unexplained disabled controls.
+        # The window shows one "screen" at a time: a boot screen while the
+        # OCR models load, a select screen with one big button (and the
+        # settings behind it), and the work screen while photos are processed
+        # - rather than one crowded window with unexplained disabled controls.
         self.screen_container = ttk.Frame(root, padding=24)
         self.screen_container.pack(fill="both", expand=True)
 
         self._build_boot_screen()
         self._build_select_screen()
         self._build_work_screen()
-        self.boot_frame.pack(fill="both", expand=True)
+        self.settings_page = None  # built when first opened
+        self.root.bind("<Escape>", lambda event: self.close_settings(), add="+")
+        if IS_MAC:
+            # Photos dropped on the program's icon arrive as an event on a Mac,
+            # not as arguments; and Cmd+Q must clean up like closing the window
+            self.root.createcommand("::tk::mac::OpenDocument", self._opened_with)
+            self.root.createcommand("::tk::mac::Quit", self.on_close)
+        self._show_screen(self.boot_frame)
 
-        self.root.after(100, self._check_review_queue)
+        self.root.after(100, self._poll)
         self.boot_progress.start(50)
         threading.Thread(target=self.load_ocr_engine, daemon=True).start()
         threading.Thread(target=self._clean_up_old_extract_dirs, daemon=True).start()
@@ -149,26 +141,19 @@ class LabelMinerApp:
         except Exception as error:
             debug_log(f"Cleaning up old temp folders failed: {error!r}")
 
-    def _center_window(self, width, height):
-        self.root.update_idletasks()
-        screen_width = self.root.winfo_screenwidth()
-        screen_height = self.root.winfo_screenheight()
-        x = max((screen_width - width) // 2, 0)
-        y = max((screen_height - height) // 2, 0)
-        self.root.geometry(f"{width}x{height}+{x}+{y}")
+    # ---- Screens ------------------------------------------------------------
+
+    def _show_screen(self, screen):
+        for other in self.screen_container.winfo_children():
+            if other is not screen:
+                other.pack_forget()
+        screen.pack(fill="both", expand=True)
 
     def _build_boot_screen(self):
         self.boot_frame = ttk.Frame(self.screen_container)
         center = ttk.Frame(self.boot_frame)
         center.pack(expand=True)
-
-        ttk.Label(center, text="Label Miner", font=("Segoe UI", 22, "bold")).pack()
-        ttk.Label(
-            center,
-            text="Klargør OCR-motoren...",
-            foreground=COLOR_MUTED,
-        ).pack(pady=(4, 24))
-
+        ttk.Label(center, text="Label Miner", style="Display.TLabel").pack(pady=(0, 24))
         if not self.theme_applied:
             ttk.Label(
                 center,
@@ -176,308 +161,184 @@ class LabelMinerApp:
                     'Tip: kør "pip install sv-ttk" og genstart for det '
                     "moderne udseende - det er ikke installeret lige nu."
                 ),
-                foreground=COLOR_WARNING,
+                style="Warning.TLabel",
                 wraplength=380,
                 justify="center",
             ).pack(pady=(0, 16))
-
         self.boot_progress = ttk.Progressbar(center, mode="indeterminate", length=280)
         self.boot_progress.pack()
-        ttk.Label(center, textvariable=self.status, foreground=COLOR_MUTED).pack(pady=(12, 0))
-
-        # Only shown on a load failure (see _loading_failed/_retry_load_ocr_engine)
-        # so a broken OCR install doesn't leave the user stuck staring at
-        # a spinner that will never finish.
+        ttk.Label(center, textvariable=self.status, style="Muted.TLabel").pack(pady=(12, 0))
+        # Only shown if loading fails, so a broken OCR install doesn't leave
+        # the user staring at a spinner that will never finish
         self.boot_retry_button = ttk.Button(center, text="Prøv igen", command=self._retry_load_ocr_engine)
 
     def _build_select_screen(self):
         self.select_frame = ttk.Frame(self.screen_container)
-        center = ttk.Frame(self.select_frame)
-        center.pack(expand=True)
+        bar = ttk.Frame(self.select_frame)
+        bar.pack(fill="x")
+        # The settings are chosen before a batch starts: only on this screen,
+        # as the batch is read and exported with them
+        self.settings_button = IconButton(bar, "", "⚙", 15, command=self.open_settings)
+        self.settings_button.pack(side="left")
+        self.start_help_button = ttk.Button(bar, text="?  Hjælp", command=lambda: open_manual(self.root))
+        self.start_help_button.pack(side="right")
 
-        ttk.Label(center, text="Label Miner", font=("Segoe UI", 22, "bold")).pack()
+        # The whole area takes a drop, and lights up when files are held over it
+        self.drop_area = tk.Frame(self.select_frame, highlightthickness=2)
+        self.drop_area.pack(fill="both", expand=True, pady=(16, 0))
+        center = ttk.Frame(self.drop_area)
+        center.place(relx=0.5, rely=0.46, anchor="center")
+        ttk.Label(center, text="Label Miner", style="Display.TLabel").pack()
         ttk.Label(
             center,
-            text="Vælg label-billeder eller en ZIP-mappe, og få dem læst automatisk.",
-            foreground=COLOR_MUTED,
-        ).pack(pady=(4, 24))
-
-        self._configure_styles()
+            text="Læser varelabels på billeder og finder varerne på hjemmesiden.",
+            style="Muted.TLabel",
+        ).pack(pady=(4, 28))
         self.select_button = ttk.Button(
             center,
-            text="📂  Vælg billeder eller ZIP",
+            text="Vælg billeder eller ZIP-fil",
             command=self._select_images,
             style="Big." + accent_button_style(),
         )
         self.select_button.pack()
-        ttk.Button(self.select_frame, text="?  Hjælp", command=lambda: open_manual(self.root)).place(
-            relx=1.0, rely=0.0, anchor="ne"
+        self.drop_hint = ttk.Label(center, style="Muted.TLabel")
+        self.drop_hint.pack(pady=(14, 0))
+        self._drop_highlight(False)
+        self.drop_area.bind("<<ThemeChanged>>", lambda event: self._drop_highlight(False), add="+")
+        if DND_FILES is None or not hasattr(self.root, "drop_target_register"):
+            self.drop_hint.configure(text="")
+            return
+        for widget in (self.select_frame, self.drop_area, center, *center.winfo_children()):
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<DropEnter>>", lambda event: self._drop_highlight(True, event))
+            widget.dnd_bind("<<DropLeave>>", lambda event: self._drop_highlight(False, event))
+            widget.dnd_bind("<<Drop>>", self._handle_dropped_files)
+
+    def _drop_highlight(self, held_over, event=None):
+        colors = palette(self.root)
+        self.drop_area.configure(
+            background=colors.background,
+            highlightbackground=colors.accent if held_over else colors.card,
         )
-        # The settings, chosen before a batch starts: only on this screen, as
-        # the export is made from them (see open_settings)
-        self.settings_button = self._settings_icon(self.select_frame)
-        self.settings_button.place(relx=0.0, rely=0.0, anchor="nw")
-        self.settings_frame = None
-
-        drop_targets = [self.select_frame, center, self.select_button]
-        if DND_FILES is not None:
-            hint = ttk.Label(
-                center,
-                text="...eller træk billeder eller en ZIP-fil ind i vinduet",
-                foreground=COLOR_MUTED,
-            )
-            hint.pack(pady=(12, 0))
-            drop_targets.append(hint)
-            for widget in drop_targets:
-                widget.drop_target_register(DND_FILES)
-                widget.dnd_bind("<<Drop>>", self._handle_dropped_files)
-        else:
-            ttk.Label(
-                center,
-                text=(
-                    'Tip: kør "pip install tkinterdnd2" og genstart for at '
-                    "kunne trække billeder ind i vinduet."
-                ),
-                foreground=COLOR_WARNING,
-                wraplength=380,
-                justify="center",
-            ).pack(pady=(12, 0))
-
-    # What the settings do, behind the ? next to them
-    HELP = {
-        "stk_from_antal": (
-            "De nye labels har feltet Antal: hvor mange stk. labelen gælder for.\n\n"
-            "Slået til: hvert billede tæller som labelens Antal. Et billede af en label med "
-            "»Antal: 4« giver STK 4 – tag ét billede pr. label.\n\n"
-            "Slået fra: hvert billede tæller som 1 stk. – tag ét billede pr. vare.\n\n"
-            "Labels uden Antal (det gamle design) tæller altid som 1."
-        ),
-        "save_excel": (
-            "Når alle labels er gennemgået, gemmes resultatet som en Excel-fil, og filen gemmes "
-            "igen, hver gang du retter en label bagefter.\n\n"
-            "Slået fra: der gemmes ingen fil. Brug »Kopiér resultat«, og sæt rækkerne ind i "
-            "Google Sheets."
-        ),
-        "shop_lookup": (
-            "Mens billederne læses, finder programmet hver labels vare på hjemmesiden og "
-            "udfylder pris og link.\n\n"
-            "Slået fra: hjemmesiden bruges ikke. Labels læses kun, uden pris, og kommer kun til "
-            "gennemgang, hvis noget på selve labelen mangler. I gennemgangen kan du stadig trykke "
-            "»Søg på hjemmesiden igen«."
-        ),
-        "remember_choices": (
-            "Når du vælger en vare fra hjemmesiden til en label, husker programmet valget. Næste "
-            "gang en label med samme nummer og navn skal gennemgås, står varen øverst og er valgt "
-            "på forhånd – du godkender stadig selv.\n\n"
-            "Slået fra: intet huskes, og intet foreslås ud fra tidligere valg."
-        ),
-    }
-
-    def _icon(self, parent, fluent_code, fallback, size, command=None):
-        """A clickable Windows icon with no button around it, lighting up
-        under the mouse (see theme.icon_glyph)."""
-        text, font = icon_glyph(self.root, fluent_code, fallback, size)
-        icon = tk.Label(
-            parent,
-            text=text,
-            font=font,
-            background=theme_colors(self.root)[0],
-            foreground=COLOR_MUTED,
-            cursor="hand2",
-            padx=4,
-            pady=2,
+        self.drop_hint.configure(
+            text="Slip for at læse billederne" if held_over else "eller træk dem ind i vinduet"
         )
-        if command is not None:
-            icon.bind("<Button-1>", lambda event: command(), add="+")
-        icon.bind("<Enter>", lambda event: icon.configure(foreground=theme_colors(icon)[1]), add="+")
-        icon.bind("<Leave>", lambda event: icon.configure(foreground=COLOR_MUTED), add="+")
-        self.icons.append(icon)
-        return icon
-
-    def _settings_icon(self, parent):
-        """The ⚙ that opens the settings: Windows' own settings icon."""
-        return self._icon(parent, "\ue713", "⚙", 15, command=self.open_settings)
+        return event.action if event is not None else None  # tkinterdnd2 wants the action back
 
     def open_settings(self):
-        """The ⚙ button: the settings as a page of the main window, in place
-        of the start screen, with a back arrow (or Esc) to return - like the
-        settings of a Windows app, not a window of their own. Each setting is
-        saved as soon as it is changed (see settings.py). Returns the page."""
-        if self.settings_frame is None:
-            self._build_settings_page()
-        self.select_frame.pack_forget()
-        self.settings_frame.pack(fill="both", expand=True)
-        self._update_settings_window()
-        self.settings_frame.focus_set()
-        self.root.bind("<Escape>", lambda event: self.close_settings(), add="+")
-        return self.settings_frame
+        """The ⚙ button. Returns the page."""
+        if self.settings_page is None:
+            self.settings_page = SettingsPage(
+                self.screen_container,
+                self.settings,
+                self.choices,
+                on_appearance=lambda: apply_theme(self.root, self.settings["appearance"]),
+                on_close=self.close_settings,
+            )
+        self.settings_page.refresh()
+        self._show_screen(self.settings_page)
+        self.settings_page.focus_set()
+        return self.settings_page
 
     def close_settings(self):
         """Back from the settings page to the start screen."""
-        if self.settings_frame is None or not self.settings_frame.winfo_ismapped():
-            return
-        self.settings_frame.pack_forget()
-        self.select_frame.pack(fill="both", expand=True)
+        if self.settings_open:
+            self._show_screen(self.select_frame)
 
     @property
     def settings_open(self):
-        return self.settings_frame is not None and self.settings_frame.winfo_ismapped()
+        return self.settings_page is not None and self.settings_page.winfo_ismapped()
 
-    def _build_settings_page(self):
-        page = ttk.Frame(self.screen_container)
-        self.settings_frame = page
-        header = ttk.Frame(page)
+    def _build_work_screen(self):
+        self.work_frame = ttk.Frame(self.screen_container)
+        header = ttk.Frame(self.work_frame)
         header.pack(fill="x")
-        back = self._icon(header, "\ue72b", "←", 15, command=self.close_settings)
-        back.pack(side="left")
-        Tooltip(back, "Tilbage (Esc)")
-        self.settings_back = back
-        ttk.Label(header, text="Indstillinger", font=(DEFAULT_FONT_FAMILY, 18, "bold")).pack(
-            side="left", padx=(10, 0)
+        self.batch_title = ttk.Label(header, style="Title.TLabel")
+        self.batch_title.pack(side="left")
+        self.batch_size = ttk.Label(header, style="Muted.TLabel")
+        self.batch_size.pack(side="left", anchor="s", padx=(10, 0), pady=(0, 4))
+        self.help_button = ttk.Button(header, text="?  Hjælp", command=lambda: open_manual(self.root))
+        self.help_button.pack(side="right")
+
+        # Always the same place to look: how far the batch is, and what to do
+        # next (see next_step.py). The button for it is right there.
+        self.step_panel = ttk.Frame(self.work_frame, style="Panel.TFrame", padding=(16, 14))
+        self.step_panel.pack(fill="x", pady=(16, 0))
+        self.step_panel.columnconfigure(0, weight=1)
+        self.step_title = ttk.Label(self.step_panel, style="Panel.Heading.TLabel")
+        self.step_title.grid(row=0, column=0, sticky="sew")
+        self.step_detail = ttk.Label(self.step_panel, style="Panel.Muted.TLabel")
+        self.step_detail.grid(row=1, column=0, sticky="new", pady=(2, 0))
+        for label in (self.step_title, self.step_detail):
+            label.bind("<Configure>", lambda event: event.widget.configure(wraplength=event.width), add="+")
+        self.step_actions = ttk.Frame(self.step_panel, style="Panel.TFrame")
+        self.step_actions.grid(row=0, column=1, rowspan=2, sticky="e", padx=(16, 0))
+        self.review_button = ttk.Button(self.step_actions, command=self.open_review)
+        self.copy_button = ttk.Button(self.step_actions, text="Kopiér resultat", command=self._copy_result)
+        self.open_button = ttk.Button(self.step_actions, text="Åbn Excel-filen", command=self._open_excel)
+        self.save_button = ttk.Button(self.step_actions, text="Gem igen", command=self.auto_export_excel)
+        self.again_button = ttk.Button(self.step_actions, text="Læs flere billeder", command=self.new_batch)
+        self.step_buttons = {
+            "review": self.review_button,
+            "copy": self.copy_button,
+            "open": self.open_button,
+            "save": self.save_button,
+            "again": self.again_button,
+        }
+        self.progress = ttk.Progressbar(self.step_panel, mode="determinate")
+        self.progress.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+
+        # Packed before the list, so a small window takes the room from the list
+        ttk.Label(self.work_frame, textvariable=self.status, style="Muted.TLabel").pack(
+            side="bottom", anchor="w", pady=(10, 0)
         )
-        # One column of settings, as wide as it needs - centred, rather than
-        # stretched across a wide window
-        frame = ttk.Frame(page, padding=(0, 6, 0, 0))
-        frame.pack(anchor="n", pady=(4, 0))
-        frame.columnconfigure(0, minsize=300)
-        frame.columnconfigure(2, weight=1, minsize=40)
-        self.settings_rows = {}
-        self.settings_tooltips = {}
-        rows = iter(range(0, 100))
+        self.results = ResultsList(self.work_frame, on_open=self.open_record)
+        self.results.pack(fill="both", expand=True, pady=(16, 0))
 
-        def section(title):
-            ttk.Label(
-                frame, text=title.upper(), font=(DEFAULT_FONT_FAMILY, 9, "bold"), foreground=COLOR_MUTED
-            ).grid(row=next(rows), column=0, columnspan=4, sticky="w", pady=(16, 2))
+    # ---- Loading the OCR engine ---------------------------------------------
 
-        def setting(key, text, variable):
-            """One setting: its name, a ? with what it does (see HELP), and a
-            switch. Clicking the name works like clicking the switch."""
-            row = next(rows)
-            name = ttk.Label(frame, text=text, cursor="hand2")
-            name.grid(row=row, column=0, sticky="w", pady=5)
-            if key in self.HELP:
-                help_icon = self._icon(frame, "\ue9ce", "?", 11)
-                help_icon.grid(row=row, column=1, sticky="w", padx=(2, 0), pady=5)
-                self.settings_tooltips[key] = Tooltip(help_icon, self.HELP[key])
-            switch = ttk.Checkbutton(
-                frame, variable=variable, command=self._settings_changed, style=switch_style()
-            )
-            switch.grid(row=row, column=3, sticky="e", pady=5)
+    def load_ocr_engine(self):
+        """Background thread: load the OCR models (takes a few seconds)."""
+        try:
+            self.ocr_engine = create_ocr_engine()
+        except Exception as error:
+            self.root.after(0, self._loading_failed, error)
+            return
+        self.root.after(0, self.ocr_engine_ready)
 
-            def toggle(event):
-                if not switch.instate(["disabled"]):
-                    variable.set(not variable.get())
-                    self._settings_changed()
+    def ocr_engine_ready(self):
+        self.boot_progress.stop()
+        self._show_screen(self.select_frame)
+        # Photos or a zip dropped onto the program's icon (or opened with it):
+        # start on them right away, as if they'd been picked in the file dialog
+        paths, self.startup_paths = self.startup_paths, []
+        if paths:
+            self.begin_processing(paths)
 
-            name.bind("<Button-1>", toggle)
-            self.settings_rows[key] = (name, switch)
+    def _opened_with(self, *paths):
+        """Mac: photos were dropped on the program's icon, or opened with it."""
+        if self.boot_frame.winfo_ismapped() or self.ocr_engine is None:
+            self.startup_paths += paths
+        elif self.select_frame.winfo_ismapped() or self.settings_open:
+            self.begin_processing(paths)
 
-        section("Eksport")
-        setting("save_excel", "Gem Excel-filen automatisk", self.save_excel)
-        row = next(rows)
-        folder_label = ttk.Label(frame, text="Gem i")
-        folder_label.grid(row=row, column=0, sticky="w", padx=(18, 0), pady=5)
-        folder_buttons = ttk.Frame(frame)
-        folder_buttons.grid(row=row, column=1, columnspan=3, sticky="e", pady=5)
-        self.folder_text = ttk.Label(folder_buttons, foreground=COLOR_MUTED)
-        self.folder_text.pack(side="left", padx=(12, 8))
-        self.folder_reset = self._icon(folder_buttons, "\ue711", "×", 10, command=self._reset_export_folder)
-        self.folder_reset.pack(side="left", padx=(0, 6))
-        Tooltip(self.folder_reset, "Gem ved billederne igen")
-        self.folder_button = ttk.Button(
-            folder_buttons, text="Vælg mappe…", command=self._choose_export_folder
-        )
-        self.folder_button.pack(side="left")
-        self.settings_rows["export_folder"] = (folder_label, self.folder_button)
-        setting("open_excel", "Åbn Excel-filen, når den er gemt", self.open_excel)
-        setting("stk_from_antal", "Brug labelens Antal som STK", self.stk_from_antal)
-
-        section("Gennemgang")
-        setting("shop_lookup", "Slå varer op på hjemmesiden automatisk", self.shop_lookup)
-        setting("remember_choices", "Husk valgte varer", self.remember_choices)
-        row = next(rows)
-        self.choices_count = ttk.Label(frame, foreground=COLOR_MUTED)
-        self.choices_count.grid(row=row, column=0, columnspan=3, sticky="w", padx=(18, 0), pady=5)
-        self.forget_button = ttk.Button(frame, text="Glem alle", command=self._forget_choices)
-        self.forget_button.grid(row=row, column=3, sticky="e", pady=5)
-
-        section("Udseende")
-        setting("appearance", "Mørkt udseende", self.dark_appearance)
-
-    def _update_settings_window(self):
-        """Show the settings window's details as the settings are now: the
-        chosen folder, how many products are remembered, and which rows
-        don't apply (no folder or opening without saving)."""
-        folder = self.settings["export_folder"]
-        if folder:
-            shown = folder if len(folder) <= 34 else "…" + folder[-33:]
-            self.folder_text.configure(text=shown)
-            self.folder_reset.pack(side="left", padx=(0, 6), before=self.folder_button)
-        else:
-            self.folder_text.configure(text="Ved billederne")
-            self.folder_reset.pack_forget()
-        saving = self.settings["save_excel"]
-        for key in ("export_folder", "open_excel"):
-            name, control = self.settings_rows[key]
-            name.configure(foreground="" if saving else COLOR_MUTED)
-            control.state(["!disabled"] if saving else ["disabled"])
-        count = len(self.choices)
-        self.choices_count.configure(
-            text=f"{count} {'vare' if count == 1 else 'varer'} husket" if count else "Ingen varer husket"
-        )
-        self.forget_button.state(["!disabled"] if count else ["disabled"])
-
-    def _settings_changed(self):
-        """A setting was changed in the settings window: save it, and show
-        the new look right away."""
-        dark = self.dark_appearance.get()
-        appearance_changed = dark != (self.settings["appearance"] == "dark")
-        self._save_settings()
-        if appearance_changed:
-            self._apply_appearance()
-        if self.settings_frame is not None:
-            self._update_settings_window()
-
-    def _apply_appearance(self):
-        """Switch between the dark and the light look. ttk widgets follow
-        the theme by themselves; the plain Tk icons are recoloured here. The
-        review window picks its colours up when it opens."""
-        apply_theme(self.root, self.settings["appearance"])
-        self._configure_styles()
-        self.icons = [icon for icon in self.icons if icon.winfo_exists()]
-        background = theme_colors(self.root)[0]
-        for icon in self.icons:
-            icon.configure(background=background)
-
-    def _configure_styles(self):
-        """The app's own styles - kept per theme by ttk, so set again after
-        the theme changes."""
-        ttk.Style(self.root).configure(
-            "Big." + accent_button_style(), font=(DEFAULT_FONT_FAMILY, 14, "bold"), padding=(28, 18)
-        )
-
-    def _choose_export_folder(self):
-        folder = filedialog.askdirectory(parent=self.root, title="Gem Excel-filen i", mustexist=True)
-        if folder:
-            self.export_folder.set(str(Path(folder)))
-            self._settings_changed()
-
-    def _reset_export_folder(self):
-        self.export_folder.set("")
-        self._settings_changed()
-
-    def _forget_choices(self):
-        count = len(self.choices)
-        if count and messagebox.askyesno(
-            "Glem husket valg?",
-            f"Programmet har husket {count} {'vare' if count == 1 else 'varer'} til labels. "
-            "Vil du glemme dem alle? Det kan ikke fortrydes.",
+    def _loading_failed(self, error):
+        self.boot_progress.stop()
+        self.status.set("OCR-modellerne kunne ikke indlæses.")
+        self.boot_retry_button.pack(pady=(16, 0))
+        messagebox.showerror(
+            "OCR ikke tilgængelig",
+            f"Installer OCR med: pip install rapidocr onnxruntime\n\nDetaljer: {error}",
             parent=self.root,
-        ):
-            self.choices.clear()
-            save_choices(self.choices)
-            self._update_settings_window()
+        )
+
+    def _retry_load_ocr_engine(self):
+        self.boot_retry_button.pack_forget()
+        self.status.set("Indlæser OCR-modellerne...")
+        self.boot_progress.start(50)
+        threading.Thread(target=self.load_ocr_engine, daemon=True).start()
+
+    # ---- Remembered choices -------------------------------------------------
 
     @property
     def active_choices(self):
@@ -495,156 +356,7 @@ class LabelMinerApp:
         if remember_choice(self.choices, mk_varenummer, varenavn, candidate):
             save_choices(self.choices)
 
-    def _save_settings(self):
-        self.settings["stk_from_antal"] = self.stk_from_antal.get()
-        self.settings["shop_lookup"] = self.shop_lookup.get()
-        self.settings["save_excel"] = self.save_excel.get()
-        self.settings["export_folder"] = self.export_folder.get()
-        self.settings["open_excel"] = self.open_excel.get()
-        self.settings["remember_choices"] = self.remember_choices.get()
-        self.settings["appearance"] = "dark" if self.dark_appearance.get() else "light"
-        save_settings(self.settings)
-
-    def _build_work_screen(self):
-        self.work_frame = ttk.Frame(self.screen_container)
-
-        header = ttk.Frame(self.work_frame)
-        header.pack(fill="x")
-        ttk.Label(header, text="Label Miner", font=("Segoe UI", 18, "bold")).pack(side="left")
-        ttk.Button(header, text="?  Hjælp", command=lambda: open_manual(self.root)).pack(side="right")
-        ttk.Label(
-            header,
-            textvariable=self.selected_count,
-            font=("Segoe UI", 11, "bold"),
-        ).pack(side="right", padx=(0, 16))
-
-        # Progress row (bar + ETA text) is only shown while work is actually
-        # happening - built here but not packed until _update_progress_info
-        # decides there's something to show, instead of permanently
-        # occupying space with an idle "Ingen behandling i gang" message.
-        self.progress_frame = ttk.Frame(self.work_frame)
-        self.progress = ttk.Progressbar(self.progress_frame, mode="determinate")
-        self.progress.pack(fill="x")
-        ttk.Label(
-            self.progress_frame,
-            textvariable=self.progress_info,
-            foreground=COLOR_MUTED,
-        ).pack(anchor="w", pady=(4, 0))
-
-        # Shown whenever there are labels waiting for review. The review
-        # window only opens when the user asks for it, rather than popping
-        # up in the middle of something else (see _check_review_queue).
-        self.review_bar = ttk.Frame(self.work_frame)
-        self.review_button = ttk.Button(
-            self.review_bar,
-            text="🔍  Gennemse labels",
-            command=self.open_review,
-            style=accent_button_style(),
-        )
-        self.review_button.pack(side="left")
-        ttk.Label(
-            self.review_bar,
-            text="Nogle labels skal tjekkes, før de kan eksporteres.",
-            foreground=COLOR_WARNING,
-        ).pack(side="left", padx=(12, 0))
-        self.review_bar_visible = False
-
-        # Result list: one row per processed image (filename / status /
-        # short summary) instead of a raw text+JSON dump - the full raw
-        # OCR text and parsed JSON are only ever shown where a decision is
-        # actually needed (the review window) or via --debug.
-        self.results_frame = ttk.Frame(self.work_frame)
-        self.results_frame.pack(fill="both", expand=True, pady=(12, 0))
-        self.results_frame.columnconfigure(0, weight=1)
-        self.results_frame.rowconfigure(0, weight=1)
-
-        self.results_tree = ttk.Treeview(
-            self.results_frame,
-            columns=("file", "status", "summary"),
-            show="headings",
-            selectmode="browse",
-        )
-        self.results_tree.heading("file", text="Fil")
-        self.results_tree.heading("status", text="Status")
-        self.results_tree.heading("summary", text="Resultat")
-        self.results_tree.column("file", width=190, anchor="w", stretch=False)
-        self.results_tree.column("status", width=100, anchor="w", stretch=False)
-        self.results_tree.column("summary", width=380, anchor="w")
-        self.results_tree.grid(row=0, column=0, sticky="nsew")
-        results_scroll = ttk.Scrollbar(self.results_frame, orient="vertical", command=self.results_tree.yview)
-        results_scroll.grid(row=0, column=1, sticky="ns")
-        self.results_tree.configure(yscrollcommand=results_scroll.set)
-        self.results_tree.tag_configure("ok", foreground=COLOR_OK)
-        self.results_tree.tag_configure("warning", foreground=COLOR_WARNING)
-        self.results_tree.tag_configure("error", foreground=COLOR_ERROR)
-        # Double-click any already-processed row to reopen it for editing -
-        # see reopen_record_review.
-        self.results_tree.bind("<Double-1>", self.reopen_record_review)
-
-        # Export/copy live in their own frame, packed but left empty until
-        # _enable_export_controls() fills it in - so they don't exist on
-        # screen at all (not even greyed out) until there's actually
-        # something finished to export, including anything sent through a
-        # review-window retry.
-        self.actions_frame = ttk.Frame(self.work_frame)
-        self.actions_frame.pack(fill="x", pady=(12, 0))
-        self.export_ready_label = ttk.Label(
-            self.actions_frame,
-            text="✅ Færdig — klar til eksport",
-            font=(DEFAULT_FONT_FAMILY, 10, "bold"),
-            foreground=COLOR_OK,
-        )
-        self.actions_buttons = ttk.Frame(self.actions_frame)
-        self.copy_button = ttk.Button(
-            self.actions_buttons,
-            text="📋  Kopiér resultat",
-            command=self._copy_result,
-            style=accent_button_style(),
-        )
-        self.copy_button.pack(side="left")
-
-        ttk.Separator(self.work_frame, orient="horizontal").pack(fill="x", pady=(12, 6))
-        ttk.Label(self.work_frame, textvariable=self.status, foreground=COLOR_MUTED).pack(anchor="w")
-
-    def load_ocr_engine(self):
-        """Background thread: load the OCR models (takes a few seconds)."""
-        try:
-            self.ocr_engine = create_ocr_engine()
-        except Exception as error:
-            self.root.after(0, self._loading_failed, error)
-            return
-        self.root.after(0, self.ocr_engine_ready)
-
-    def ocr_engine_ready(self):
-        self.loading = False
-        self.boot_progress.stop()
-        self.boot_frame.pack_forget()
-        self.select_frame.pack(fill="both", expand=True)
-        self.status.set("Klar. Vælg billeder for at starte.")
-        # Photos or a zip dropped onto the program's desktop icon (or
-        # opened with it) arrive as command-line arguments - start on them
-        # right away, as if they'd been picked in the file dialog
-        startup_paths = [arg for arg in sys.argv[1:] if not arg.startswith("--") and Path(arg).exists()]
-        if startup_paths:
-            self.begin_processing(startup_paths)
-
-    def _loading_failed(self, error):
-        self.loading = False
-        self.boot_progress.stop()
-        self.status.set("OCR-modellerne kunne ikke indlæses.")
-        self.boot_retry_button.pack(pady=(16, 0))
-        messagebox.showerror(
-            "OCR ikke tilgængelig",
-            f"Installer OCR med: pip install rapidocr onnxruntime\n\nDetaljer: {error}",
-            parent=self.root,
-        )
-
-    def _retry_load_ocr_engine(self):
-        self.loading = True
-        self.boot_retry_button.pack_forget()
-        self.status.set("Indlæser OCR-modellerne...")
-        self.boot_progress.start(50)
-        threading.Thread(target=self.load_ocr_engine, daemon=True).start()
+    # ---- Choosing photos ----------------------------------------------------
 
     def _select_images(self):
         image_patterns = [f"*{ext}" for ext in sorted(SUPPORTED_EXTENSIONS)]
@@ -663,13 +375,16 @@ class LabelMinerApp:
         self.begin_processing(selected)
 
     def _handle_dropped_files(self, event):
-        self.begin_processing(self.root.tk.splitlist(event.data))
+        self._drop_highlight(False)
+        paths = self.root.tk.splitlist(event.data)
+        self.root.after_idle(self.begin_processing, paths)  # not while the drop is still going on
+        return event.action
 
     def begin_processing(self, paths):
         """Entry point shared by the file dialog and drag-and-drop. Only a
         non-empty, actually-supported selection consumes the select screen -
         cancelling the dialog or dropping something unsupported leaves the
-        one-shot select button right where it was."""
+        start screen as it was."""
         paths = [Path(p) for p in paths]
         zip_paths = [path for path in paths if path.suffix.lower() == ".zip"]
 
@@ -681,13 +396,15 @@ class LabelMinerApp:
                     parent=self.root,
                 )
             zip_path = zip_paths[0]
-            self.status.set("Udpakker ZIP-fil...")
+            self.root.configure(cursor="watch")
             self.root.update_idletasks()
             try:
                 files, extract_dir = load_images_from_zip(zip_path)
             except Exception as error:
                 messagebox.showerror("Kunne ikke åbne ZIP-filen", str(error), parent=self.root)
                 return
+            finally:
+                self.root.configure(cursor="")
             self.temp_extract_dirs.append(extract_dir)
             if not files:
                 messagebox.showwarning(
@@ -714,33 +431,57 @@ class LabelMinerApp:
         self.files = files
         self.source_folder_name = folder_name
         self.export_dir = export_dir
-        self.exported = False
-        self.export_path = None
-        self.selected_count.set(f"Valgte billeder: {len(self.files)}")
-        # The select screen is consumed for good here - this app processes
-        # one batch per launch, so the button never needs to come back.
-        # Nor do the settings: the batch is made with them as they are now.
-        if self.settings_frame is not None:
-            self.settings_frame.pack_forget()
-        self.select_frame.pack_forget()
-        self.work_frame.pack(fill="both", expand=True)
         self._start_processing()
+
+    def new_batch(self):
+        """ "Læs flere billeder": back to the start screen for the next
+        delivery. The finished one is saved or copied by now - asks first if
+        it is neither."""
+        if self.rereading or self.open_standalone_windows:
+            self.status.set("Luk først den label, der er åben.")
+            return
+        saved = self.exported and not self.export_failure
+        if (
+            not saved
+            and not self.copied
+            and not messagebox.askokcancel(
+                "Resultatet er ikke gemt",
+                "Resultatet er hverken gemt eller kopieret, og det forsvinder, når du læser flere billeder.",
+                parent=self.root,
+            )
+        ):
+            return
+        if self.review_window is not None:
+            # Made again when needed, as the look may be switched meanwhile
+            self.review_window.window.destroy()
+            self.review_window = None
+        self._show_screen(self.select_frame)
+
+    # ---- Reading a batch ----------------------------------------------------
 
     def _start_processing(self):
         if not self.files or self.ocr_engine is None or self.processing:
             return
         self.processing = True
-        self.progress.configure(value=0, maximum=len(self.files))
-        self.progress.configure(mode="determinate")
-        self.results_tree.delete(*self.results_tree.get_children())
         self.records = []
+        self.exported = False
+        self.export_path = None
+        self.export_failure = ""
+        self.copied = False
         self.review_total = 0
         self.review_completed = 0
-        self.work_total = len(self.files)
-        self.work_completed = 0
-        self.work_durations = []
-        self._update_progress_info()
-        self._start_busy_indicator()
+        self.photos_read = 0
+        self.read_durations = []
+        self.batch_title.configure(text=self.source_folder_name)
+        self.batch_size.configure(text=count_of(len(self.files), "billede", "billeder"))
+        self.results.start(self.files)
+        self.status.set(ROW_HINT)
+        # Moving back and forth until the first photo is read. Slowly: Tk's
+        # own pace makes it flicker.
+        self.progress.configure(mode="indeterminate", value=0, maximum=len(self.files))
+        self.progress.start(50)
+        self._show_screen(self.work_frame)
+        self._show_next_step()
         threading.Thread(target=self._process_in_background, daemon=True).start()
 
     def _extract_one(self, path):
@@ -787,7 +528,6 @@ class LabelMinerApp:
         photos were selected, regardless of which finished OCR first."""
         try:
             self.records = [None] * len(self.files)
-            completed_count = 0
             worker_count = max(1, min(OCR_WORKERS, len(self.files)))
             with ThreadPoolExecutor(max_workers=worker_count) as executor:
                 futures = {
@@ -797,12 +537,11 @@ class LabelMinerApp:
                 for future in as_completed(futures):
                     position, path = futures[future]
                     record, duration = future.result()
-                    completed_count += 1
                     self._debug_log_record(record, path.name)
                     # True while a record is sitting in review_queue
                     # waiting for (or actively going through) the live
-                    # review popup - reopen_record_review refuses to
-                    # open a standalone editor for one of these, so a
+                    # review popup - open_record never opens a
+                    # standalone editor for one of these, so a
                     # row can't be resolved twice (once through each
                     # window) and double-count review_completed.
                     record.review_pending = bool(record.warnings)
@@ -810,7 +549,7 @@ class LabelMinerApp:
                     if record.warnings:
                         self.review_total += 1
                         self.review_queue.put(record)
-                    self.root.after(0, self._show_result, record, completed_count, duration)
+                    self.root.after(0, self._show_result, record, duration)
             self._look_up_failed_again()
         except Exception as error:
             self.root.after(0, self._processing_failed, error)
@@ -853,131 +592,89 @@ class LabelMinerApp:
         self._debug_log_record(record, f"{record.path.name} LOOKED UP AGAIN")
         self.upsert_result_row(record)
 
-    def _show_result(self, record, index, duration):
-        if index == 1:
-            self._stop_busy_indicator()
+    def _show_result(self, record, duration):
+        if not self.photos_read:
+            self.progress.stop()
+            self.progress.configure(mode="determinate")
+        self.photos_read += 1
+        self.read_durations.append(duration)
+        self.progress.configure(value=self.photos_read)
         self.upsert_result_row(record)
-        self._complete_work_unit(duration)
-        self.status.set(f"Behandlet {index} af {len(self.files)} billeder.")
-
-    @staticmethod
-    def _status_for_warnings(warnings):
-        if not warnings:
-            return "OK", "ok"
-        if any(category == "error" for category, _ in warnings):
-            return "Fejl", "error"
-        return "Gennemse", "warning"
-
-    @staticmethod
-    def _summary_for_record(record):
-        label = record.label
-        stand = f"Stand {label.stand}" if label.stand else ""
-        parts = [value for value in (label.varenavn, label.mk_varenummer, stand) if value]
-        if parts:
-            return " · ".join(parts)
-        text = record.raw_text.strip()
-        if text:
-            return (text[:80] + "…") if len(text) > 80 else text
-        return "Ingen tekst genkendt"
+        self._show_next_step()
 
     def upsert_result_row(self, record):
-        """Add (or, on a retry, update in place) this image's row in the
-        result list - filename, a status tag driving its color, and a short
-        human-readable summary. The full raw OCR text/JSON never appears
-        here; it's only shown in the review window or via --debug."""
-        status_text, tag = self._status_for_warnings(record.warnings)
-        summary = self._summary_for_record(record)
-        iid = str(record.path)
-        values = (record.path.name, status_text, summary)
-        # No .see() - the list must not scroll away from whatever row is
-        # being read while new results come in
-        if self.results_tree.exists(iid):
-            self.results_tree.item(iid, values=values, tags=(tag,))
-        else:
-            self.results_tree.insert("", tk.END, iid=iid, values=values, tags=(tag,))
-
-    def _complete_work_unit(self, duration):
-        self.work_completed += 1
-        self.work_durations.append(duration)
-        self.progress.configure(
-            value=self.work_completed,
-            maximum=max(self.work_total, self.work_completed),
-        )
-        self._update_progress_info()
-
-    def _update_progress_info(self):
-        if not self.work_total:
-            # Nothing going on - hide the whole progress row rather than
-            # showing an idle "Ingen behandling i gang" message.
-            self.progress_frame.pack_forget()
-            self.progress_info.set("")
-            return
-        self.progress_frame.pack(fill="x", pady=(0, 12), before=self.results_frame)
-        completed = min(self.work_completed, self.work_total)
-        if completed >= self.work_total:
-            self.progress_info.set(f"Færdig: {completed}/{self.work_total}")
-            return
-        if not self.work_durations:
-            self.progress_info.set(f"Starter behandling: {completed}/{self.work_total}")
-            return
-        average = sum(self.work_durations) / len(self.work_durations)
-        remaining_seconds = average * (self.work_total - completed)
-        eta = format_duration(remaining_seconds)
-        percentage = completed / self.work_total * 100
-        self.progress_info.set(f"{completed}/{self.work_total} ({percentage:.0f} %) | Ca. {eta} tilbage")
+        self.results.show(record)
 
     def _processing_finished(self):
         self.processing = False
-        if self.review_total:
-            self.status.set('Behandling færdig. Tryk "Gennemse labels" for at tjekke de sidste labels.')
-            self._maybe_enable_export_controls()
-        else:
-            self.status.set("Færdig. Klar til eksport.")
-            self._enable_export_controls()
+        self.progress.stop()
+        self.status.set(ROW_HINT)
+        self._export_when_done()
 
     def _processing_failed(self, error):
-        self._stop_busy_indicator()
         self.processing = False
-        self.status.set("Behandlingen fejlede.")
-        messagebox.showerror("Kunne ikke behandle billederne", str(error), parent=self.root)
-        if self.records:
-            self._enable_export_controls()
-
-    def _start_busy_indicator(self):
-        """Switch the progress bar to an indeterminate 'something is
-        happening' animation - used while waiting for the first image of a
-        batch to come back. A slow step interval (Tk's own default is 50ms)
-        keeps this a smooth back-and-forth slide instead of a rapid,
-        flickery re-draw."""
-        self._stop_busy_indicator()
-        self.progress.configure(mode="indeterminate")
-        self.progress.start(50)
-
-    def _stop_busy_indicator(self):
         self.progress.stop()
-        self.progress.configure(mode="determinate")
+        messagebox.showerror("Kunne ikke behandle billederne", str(error), parent=self.root)
+        self.records = [record for record in self.records if record is not None]
+        self._export_when_done()
 
-    def _check_review_queue(self):
-        """Runs every 200 ms for the app's whole lifetime: keeps the
-        "Gennemse labels (N)" button in step with how many labels are
-        waiting. It never opens the review window by itself - that only
-        happens when the button is pressed (open_review). Wrapped in
-        try/finally so one error can't stop the polling for the rest of
-        the session."""
+    # ---- What to do next ----------------------------------------------------
+
+    def _where_we_are(self):
+        done = [record for record in self.records if record is not None]
+        # Photos are read several at a time, so each takes its share of the time
+        workers = max(1, min(OCR_WORKERS, len(self.files)))
+        durations = self.read_durations
+        return Batch(
+            photos=len(self.files),
+            read=self.photos_read,
+            reading=self.processing,
+            seconds_per_photo=sum(durations) / len(durations) / workers if durations else None,
+            waiting=self.review_total - self.review_completed,
+            skipped=sum(bool(record.warnings) and not record.review_pending for record in done),
+            rereading=self.rereading,
+            saves_excel=self.settings["save_excel"],
+            saved_as=self.export_path.name if self.exported else "",
+            saved_in=str(self.export_path.parent) if self.exported else "",
+            failure=self.export_failure,
+        )
+
+    def _show_next_step(self):
+        """Keep the panel at the top in step with the batch."""
+        batch = self._where_we_are()
+        step = next_step(batch)
+        if step == self.shown_step:
+            return
+        self.shown_step = step
+        self.step_title.configure(text=step.title, foreground=getattr(palette(self.root), step.tone))
+        self.step_detail.configure(text=step.detail)
+        self.review_button.configure(text=f"Gennemse labels ({batch.waiting})")
+        for button in self.step_buttons.values():
+            button.pack_forget()
+        for position, action in enumerate(step.actions):
+            style = "TButton" if position else accent_button_style()
+            self.step_buttons[action].configure(style=f"Panel.{style}")
+            self.step_buttons[action].pack(side="left", padx=(8 if position else 0, 0))
+        if batch.reading:
+            self.progress.grid()
+        else:
+            self.progress.grid_remove()
+
+    def _poll(self):
+        """Runs every 200 ms for the app's whole lifetime: labels waiting for
+        review are counted from several places and threads, so the windows are
+        kept in step from here. It never opens the review window by itself -
+        that only happens when the button is pressed (open_review). Wrapped in
+        try/finally so one error can't stop it for the rest of the session."""
         try:
-            pending = self.review_total - self.review_completed
-            if pending > 0:
-                self.review_button.configure(text=f"🔍  Gennemse labels ({pending})")
-                if not self.review_bar_visible:
-                    self.review_bar.pack(fill="x", pady=(0, 12), before=self.results_frame)
-                    self.review_bar_visible = True
-            elif self.review_bar_visible:
-                self.review_bar.pack_forget()
-                self.review_bar_visible = False
+            if self.work_frame.winfo_ismapped():
+                self._show_next_step()
             if self.review_window is not None and self.review_window.record is not None:
                 self.review_window.update_review_count()
         finally:
-            self.root.after(200, self._check_review_queue)
+            self.root.after(200, self._poll)
+
+    # ---- Review -------------------------------------------------------------
 
     def open_review(self):
         """ "Gennemse labels": show the review window - on the item it was
@@ -1021,10 +718,7 @@ class LabelMinerApp:
         try:
             self.review_window.load_record(record)
         except Exception:
-            # Same reasoning as _check_review_queue's finally block: don't
-            # let a record vanish from the queue just because showing it
-            # blew up - put it back so the next poll retries it instead of
-            # leaving review_total stuck one ahead of review_completed.
+            # As in open_review: the record goes back in the queue
             self.review_queue.put(record)
             raise
 
@@ -1066,49 +760,27 @@ class LabelMinerApp:
             window.load_record(record)
         self.review_window.show()
 
-    def reopen_record_review(self, event):
-        """Double-click handler on results_tree: reopens the editor for an
-        already-processed row, so a mistake spotted after the fact (or
-        just after the whole batch is done) doesn't require re-running
-        anything. Refuses to open one for a record still sitting in
-        review_queue (record.review_pending) - that one is already
-        going through the live review popup, and opening a second editor
-        for the same record could let both resolve it and double-count
-        review_completed."""
-        row_id = self.results_tree.identify_row(event.y)
-        if not row_id:
-            return
-        record = next(
-            (r for r in self.records if r is not None and str(r.path) == row_id),
-            None,
-        )
+    def open_record(self, row):
+        """A row was double-clicked: open its label for editing, so a mistake
+        spotted after the fact doesn't require re-running anything. A label
+        still waiting for review opens in the batch review instead of a
+        second editor, which would let both resolve it and count it twice."""
+        record = next((r for r in self.records if r is not None and str(r.path) == row), None)
         if record is None:
-            return
+            return  # not read yet
         if record.review_pending:
-            # Still waiting in the batch review - open it there instead of
-            # a second editor on the same record
             self._open_review_for(record)
             return
-        if self.review_window is not None and self.review_window.record is record:
-            self.review_window.window.deiconify()
-            self.review_window.window.lift()
-            return
         existing = self.open_standalone_windows.get(id(record))
-        if existing is not None:
-            if existing.window.winfo_exists():
-                # Already has its own editor open - bring that one forward
-                # instead of opening a second editor on the same record.
-                existing.window.deiconify()
-                existing.window.lift()
-            else:
-                # Its "Prøv igen" retry closed the editor and is still
-                # running in the background (see _retry()/_retry_finished) -
-                # the record isn't settled yet, so don't race it with a
-                # second editor; the row will update on its own once the
-                # retry completes.
-                self.status.set("Genlæser billedet i baggrunden - vent til det er færdigt.")
-            return
-        self.open_standalone_windows[id(record)] = ReviewWindow(self, record, standalone=True)
+        if existing is None:
+            self.open_standalone_windows[id(record)] = ReviewWindow(self, record, standalone=True)
+        elif existing.window.winfo_exists():
+            existing.show()
+        else:
+            # Its "Læs billedet igen" closed the editor and is still running
+            # in the background (see _retry_finished) - the record isn't
+            # settled yet; the row updates on its own once it is
+            self.status.set("Genlæser billedet i baggrunden - vent til det er færdigt.")
 
     def review_finished(self, record, updated_record):
         record.review_pending = False
@@ -1117,106 +789,16 @@ class LabelMinerApp:
             debug_log(json.dumps(updated_record.editable_fields(), indent=2, ensure_ascii=False))
             self.upsert_result_row(updated_record)
         self.review_completed += 1
-        self.status.set(f"Gennemgang fuldført: {self.review_completed} af {self.review_total}.")
-        self._maybe_enable_export_controls()
         self._advance_review_window()
-
-    def _maybe_enable_export_controls(self):
-        if not self.processing and self.review_completed >= self.review_total:
-            self.status.set("Færdig. Klar til eksport.")
-            self._enable_export_controls()
-
-    def _enable_export_controls(self):
-        self.auto_export_excel()
-        self.export_ready_label.pack(anchor="w")
-        self.actions_buttons.pack(anchor="w", pady=(6, 0))
-
-    def auto_export_excel(self):
-        """Save the spreadsheet as soon as nothing is left to review - no
-        dialog, no button - and again whenever a row changes afterwards
-        (see reopen_record_review), so the saved file never goes out of date.
-        Not at all while "Gem Excel-filen automatisk" is off: then the result
-        is only copied (see _copy_result).
-
-        The file name is picked once (unique_export_path never overwrites an
-        existing file) and then reused, so later saves update the same file
-        instead of creating "24-9 (1).xlsx", "24-9 (2).xlsx", ... It is
-        saved in the folder chosen in the settings, or next to the ZIP file
-        or the photos (see batch.export_directory)."""
-        if not self.records:
-            return
-        if not self.settings["save_excel"]:
-            self.status.set("Færdig. Kopiér resultatet, og sæt det ind i Google Sheets.")
-            self.export_ready_label.configure(text="✅ Færdig — klar til at kopiere", foreground=COLOR_OK)
-            return
-        note = ""
-        try:
-            from openpyxl import Workbook
-
-            workbook = Workbook()
-            worksheet = workbook.active
-            worksheet.title = "Label Miner"
-            rows = excel_rows(self.records, self.source_folder_name, self.stk_from_antal.get())
-            worksheet.append(rows[0])
-            worksheet.append(EXCEL_COLUMNS)
-            for row in rows[1:]:
-                worksheet.append(row)
-            if self.export_path is None:
-                chosen = self.settings["export_folder"]
-                folder = export_directory(self.export_dir, chosen)
-                if chosen and folder != Path(chosen):
-                    note = f" (mappen {chosen} findes ikke, så den er gemt ved billederne)"
-                self.export_path = unique_export_path(folder, self.source_folder_name)
-            workbook.save(self.export_path)
-        except PermissionError:
-            # Most often the file is open in Excel, which locks it
-            self.export_ready_label.configure(text="⚠ Excel-filen er ikke opdateret", foreground=COLOR_ERROR)
-            messagebox.showerror(
-                "Excel-filen kunne ikke gemmes",
-                f"{self.export_path.name} er åben i et andet program, fx Excel. Luk den, og ret "
-                "labelen igen – så gemmes filen.",
-                parent=self.root,
-            )
-            return
-        except Exception as error:
-            self.export_ready_label.configure(text="⚠ Excel-eksport fejlede", foreground=COLOR_ERROR)
-            messagebox.showerror("Excel eksport fejlede", str(error), parent=self.root)
-            return
-        first_save = not self.exported
-        self.exported = True
-        self.status.set(f"Færdig. Excel gemt: {self.export_path.name}{note}")
-        self.export_ready_label.configure(text=f"✅ Excel gemt: {self.export_path.name}", foreground=COLOR_OK)
-        if first_save and self.settings["open_excel"]:
-            # Only the first time: a later save after an edit would reopen it
-            try:
-                os.startfile(self.export_path)
-            except OSError as error:
-                debug_log(f"Could not open {self.export_path}: {error}")
-
-    def _copy_result(self):
-        rows = excel_rows(self.records, self.source_folder_name, self.stk_from_antal.get())
-        values = ["\t".join(str(value) for value in row[: len(COPY_COLUMNS)]) for row in rows]
-        self.root.clipboard_clear()
-        self.root.clipboard_append("\n".join(values))
-        self.root.update()
-        self.status.set("Resultat kopieret uden kolonnenavne, URL og billednavn.")
-
-    def on_close(self):
-        """Clean up any zip extraction temp dirs (see load_images_from_zip)
-        before the window closes, so they don't pile up in %TEMP% run
-        after run."""
-        for extract_dir in self.temp_extract_dirs:
-            shutil.rmtree(extract_dir, ignore_errors=True)
-        self.root.destroy()
+        self._export_when_done()
 
     def retry_review(self, record, working_image, standalone=False):
-        self.work_total += 1
-        self.progress.configure(maximum=self.work_total)
-        self._update_progress_info()
-        self.status.set("Genlæser label i baggrunden...")
+        self.rereading += 1
+        self.status.set("Læser billedet igen i baggrunden...")
+        self._show_next_step()
         # A retry launched from a standalone-reopened record (see
-        # reopen_record_review) must never touch the live review popup -
-        # that record isn't in review_queue/review_total's bookkeeping, so
+        # open_record) must never touch the live review popup - that record
+        # isn't in review_queue/review_total's bookkeeping, so
         # advancing/hiding the shared window here would yank it out from
         # under an unrelated, actually-in-progress batch review.
         if not standalone:
@@ -1233,7 +815,6 @@ class LabelMinerApp:
         review_pending) are only ever changed in _retry_finished, on the main
         thread, so two retries finishing at once can't race on them."""
         temporary_paths = []
-        started_at = time.perf_counter()
         try:
             image_path = save_temporary_png(working_image, temporary_paths)
             forget_failure(self.price_cache, self.price_cache_lock)
@@ -1252,9 +833,7 @@ class LabelMinerApp:
             self._debug_log_record(record, f"{record.path.name} RETRY")
         except Exception as error:
             record.warnings = [("error", f"Genlæsning fejlede: {error}")]
-        duration = time.perf_counter() - started_at
         try:
-            self.root.after(0, self._show_retry_result, record, duration)
             self.root.after(0, self._retry_finished, record, record.warnings)
         finally:
             remove_temporary_files(temporary_paths)
@@ -1265,28 +844,104 @@ class LabelMinerApp:
         standalone-reopened row - rather than silently leaving a
         half-read label with no way back into the review flow. Records
         reopened standalone start out not counted in review_total (see
-        reopen_record_review's review_pending guard), so a fresh set of
+        open_record), so a fresh set of
         warnings here counts as newly pending rather than assuming it was
         already counted."""
+        self.rereading -= 1
+        self.upsert_result_row(record)
         was_pending = record.review_pending
         if warnings:
             record.review_pending = True
             if not was_pending:
                 self.review_total += 1
             self.review_queue.put(record)
-            self.status.set("Genlæsning kræver stadig gennemgang.")
+            self.status.set("Billedet er læst igen, men labelen skal stadig gennemses.")
         else:
             if was_pending:
                 record.review_pending = False
                 self.review_completed += 1
-            self.status.set("Genlæsning lykkedes.")
+            self.status.set("Billedet er læst igen.")
         # Safe no-op if this retry didn't come from a standalone editor
-        # (see reopen_record_review/open_standalone_windows) - now that the
+        # (see open_record) - now that the
         # background OCR is done and the record dict is settled, it's safe
         # for a double-click to open a fresh editor on it again.
         self.open_standalone_windows.pop(id(record), None)
-        self._maybe_enable_export_controls()
+        self._export_when_done()
 
-    def _show_retry_result(self, record, duration):
-        self.upsert_result_row(record)
-        self._complete_work_unit(duration)
+    # ---- Export -------------------------------------------------------------
+
+    def _export_when_done(self):
+        if not self.processing and self.review_completed >= self.review_total:
+            self.auto_export_excel()
+        self._show_next_step()
+
+    def auto_export_excel(self):
+        """Save the spreadsheet as soon as nothing is left to review - no
+        dialog, no button - and again whenever a row changes afterwards
+        (see open_record), so the saved file never goes out of date. Not at
+        all while "Gem Excel-filen automatisk" is off: then the result is
+        only copied (see _copy_result).
+
+        The file name is picked once (unique_export_path never overwrites an
+        existing file) and then reused, so later saves update the same file
+        instead of creating "24-9 (1).xlsx", "24-9 (2).xlsx", ... It is
+        saved in the folder chosen in the settings, or next to the ZIP file
+        or the photos (see batch.export_directory)."""
+        if not self.records:
+            return
+        self.copied = False  # what was copied may have changed since
+        if not self.settings["save_excel"]:
+            return
+        try:
+            if self.export_path is None:
+                chosen = self.settings["export_folder"]
+                folder = export_directory(self.export_dir, chosen)
+                if chosen and folder != Path(chosen):
+                    self.status.set(f"Mappen {chosen} findes ikke, så filen gemmes ved billederne.")
+                self.export_path = unique_export_path(folder, self.source_folder_name)
+            save_excel(self.export_path, self._rows())
+        except PermissionError:
+            # Once it has been saved, most often the file is open in Excel, which locks it
+            self.export_failure = (
+                f"{self.export_path.name} er åben i et andet program, fx Excel. Luk den, og tryk »Gem igen«."
+                if self.exported
+                else f"Der må ikke gemmes i {self.export_path.parent}. Kopiér resultatet i stedet."
+            )
+        except Exception as error:
+            self.export_failure = str(error)
+        else:
+            first_save = not self.exported
+            self.exported = True
+            self.export_failure = ""
+            if first_save and self.settings["open_excel"]:
+                # Only the first time: a later save after an edit would reopen it
+                self._open_excel()
+        self._show_next_step()
+
+    def _rows(self):
+        return excel_rows(self.records, self.source_folder_name, self.settings["stk_from_antal"])
+
+    def _open_excel(self):
+        try:
+            open_file(self.export_path)
+        except OSError as error:
+            debug_log(f"Could not open {self.export_path}: {error}")
+            self.status.set("Excel-filen kunne ikke åbnes. Åbn den fra mappen.")
+
+    def _copy_result(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(clipboard_text(self._rows()))
+        self.root.update()
+        self.copied = True
+        # The answer is given on the button that was pressed
+        self.copy_button.configure(text="✓ Kopieret")
+        self.root.after(2500, lambda: self.copy_button.configure(text="Kopiér resultat"))
+        self.status.set("Resultatet er kopieret uden kolonnenavne, link og billednavn.")
+
+    def on_close(self):
+        """Clean up any zip extraction temp dirs (see load_images_from_zip)
+        before the window closes, so they don't pile up in the temp folder
+        run after run."""
+        for extract_dir in self.temp_extract_dirs:
+            shutil.rmtree(extract_dir, ignore_errors=True)
+        self.root.destroy()

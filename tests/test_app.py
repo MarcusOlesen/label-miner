@@ -47,6 +47,7 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
     from openpyxl import load_workbook
 
     from label_miner.ui import app as app_module
+    from label_miner.ui import settings_page
 
     photos = ["24-9/IMG_0302.HEIC", "24-9/IMG_0276.HEIC", "24-9/IMG_0283.HEIC", "15-9/IMG_9164.HEIC"]
     batch = tmp_path / "e2e"
@@ -68,11 +69,6 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
     try:
         app = app_module.LabelMinerApp(root)
         app.http_session = CachedSession(FIXTURES / "shop")
-        assert app.stk_from_antal.get() is False  # STK = one per photo unless the user ticks it
-        # The defaults: save the Excel file next to the photos, don't open it,
-        # remember the products picked, dark look
-        assert (app.save_excel.get(), app.export_folder.get(), app.open_excel.get()) == (True, "", False)
-        assert app.remember_choices.get() and app.dark_appearance.get()
         app.ocr_engine_ready()
         settings = app.open_settings()  # the ⚙ button: a page of the main window, not a popup
         root.update()
@@ -81,44 +77,46 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         root.update()
         assert not app.settings_open and app.select_frame.winfo_ismapped()
         assert app.open_settings() is settings  # built once, shown again
-        app.settings_rows["stk_from_antal"][1].invoke()  # switching it on: remembered for the next run
-        assert app.stk_from_antal.get() is True
-        tooltip = app.settings_tooltips["stk_from_antal"]
+        settings.rows["stk_from_antal"][1].invoke()  # switching it on: remembered for the next run
+        assert app.settings["stk_from_antal"] is True
+        tooltip = settings.tooltips["stk_from_antal"]
         tooltip.show()  # the ? explains the setting
         assert "Antal" in tooltip.text and tooltip.tip.winfo_exists()
         tooltip.hide()
         assert tooltip.tip is None
         assert load_settings()["stk_from_antal"] is True
-        app.settings_rows["stk_from_antal"][1].invoke()
+        settings.rows["stk_from_antal"][1].invoke()
         assert load_settings()["stk_from_antal"] is False
 
         # Saving off: no folder to choose, nothing to open
-        app.settings_rows["save_excel"][1].invoke()
-        assert app.settings_rows["open_excel"][1].instate(["disabled"])
-        assert app.folder_button.instate(["disabled"])
-        app.settings_rows["save_excel"][1].invoke()
-        assert not app.settings_rows["open_excel"][1].instate(["disabled"])
+        settings.rows["save_excel"][1].invoke()
+        assert settings.rows["open_excel"][1].instate(["disabled"])
+        assert settings.folder_button.instate(["disabled"])
+        settings.rows["save_excel"][1].invoke()
+        assert not settings.rows["open_excel"][1].instate(["disabled"])
         # A folder of its own, and open the file once it is saved
         export_folder = tmp_path / "eksport"
         export_folder.mkdir()
-        monkeypatch.setattr(app_module.filedialog, "askdirectory", lambda **kwargs: str(export_folder))
-        app.folder_button.invoke()
+        monkeypatch.setattr(settings_page.filedialog, "askdirectory", lambda **kwargs: str(export_folder))
+        settings.folder_button.invoke()
         assert load_settings()["export_folder"] == str(export_folder)
-        app.settings_rows["open_excel"][1].invoke()
+        settings.rows["open_excel"][1].invoke()
         opened = []
-        monkeypatch.setattr(app_module.os, "startfile", opened.append, raising=False)
+        monkeypatch.setattr(app_module, "open_file", opened.append)
         # The light look and back: the icons follow
-        app.settings_rows["appearance"][1].invoke()
+        settings.rows["appearance"][1].invoke()
+        root.update()
         assert load_settings()["appearance"] == "light"
         light_background = app.settings_button.cget("background")
-        app.settings_rows["appearance"][1].invoke()
+        settings.rows["appearance"][1].invoke()
+        root.update()
         assert app.settings_button.cget("background") != light_background
         app.begin_processing(sorted(batch.iterdir()))
         assert not app.settings_open  # the batch is made with the settings as they are
-        run_until(root, lambda: not app.processing and app.work_completed >= len(photos))
+        run_until(root, lambda: not app.processing and app.photos_read >= len(photos))
 
         assert app.review_window is None  # no automatic popup
-        run_until(root, lambda: app.review_bar_visible)
+        run_until(root, lambda: app.review_button.winfo_ismapped())
         assert "(2)" in app.review_button.cget("text")
 
         app.open_review()
@@ -130,8 +128,10 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         # Double-clicking the other waiting row opens that one, not the next in line
         second = next(r for r in app.records if r.review_pending and r is not first)
         root.update()
-        _, y, _, height = app.results_tree.bbox(str(second.path))
-        app.reopen_record_review(type("Event", (), {"y": y + height // 2})())
+        tree = app.results.tree
+        assert tree.get_children() == tuple(str(path) for path in app.files)  # in the photos' order
+        _, y, _, height = tree.bbox(str(second.path))
+        app.results._double_clicked(SimpleNamespace(y=y + height // 2))
         assert app.review_window.record is second
         assert app.review_queue.queue[0] is first
 
@@ -140,7 +140,8 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
             if window.selected_candidate is None:
                 window.select_candidate(0)
             window.confirm()
-        run_until(root, lambda: app.exported and not app.review_bar_visible)
+        run_until(root, lambda: app.exported and app.copy_button.winfo_ismapped())
+        assert not app.review_button.winfo_ismapped() and app.open_button.winfo_ismapped()
 
         assert app.export_path.parent == export_folder  # the folder chosen in the settings
         assert opened == [app.export_path]
@@ -155,6 +156,27 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         assert by_image["IMG_9164.HEIC"][1].startswith("Paris U-sofa")  # sideways, approved on its own
         # The products picked in the reviews are remembered for next time (see choices.py)
         assert any(choice["name"].startswith("Manhattan") for choice in load_choices().values())
+
+        # The file is open in Excel: the panel says so, and saving again is one click
+        def locked(*args):
+            raise PermissionError
+
+        with monkeypatch.context() as patch:
+            patch.setattr(app_module, "save_excel", locked)
+            app.auto_export_excel()
+        assert "Luk den" in app.step_detail.cget("text")
+        app.save_button.invoke()
+        assert app.export_path.name in app.step_title.cget("text") and not app.export_failure
+
+        # The next delivery, without starting the program again
+        first_file = app.export_path
+        app.again_button.invoke()
+        root.update()
+        assert app.select_frame.winfo_ismapped()
+        app.begin_processing([batch / "IMG_0276.HEIC"])
+        run_until(root, lambda: app.exported)
+        assert app.export_path != first_file and first_file.exists()
+        assert len(list(load_workbook(app.export_path).active.iter_rows())) == 3
     finally:
         root.destroy()
 
