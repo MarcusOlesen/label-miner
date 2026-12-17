@@ -84,7 +84,8 @@ class ReviewWindow:
         self._build_fields()
         self.panel.rowconfigure(5, weight=1)  # any room left over is above the buttons
         self._build_verdict()
-        self.panel.bind("<Configure>", lambda event: self._fit_content())
+        for widget in (self.panel, *self.panel.grid_slaves()):
+            widget.bind("<Configure>", lambda event: self._fit_content(), add="+")
         # Approving without letting go of the keyboard
         self.window.bind("<Command-Return>" if IS_MAC else "<Control-Return>", lambda event: self.confirm())
 
@@ -256,7 +257,13 @@ class ReviewWindow:
         canvas = self.content_canvas
         canvas.configure(scrollregion=(0, 0, 1, self.content.winfo_reqheight()))
         wanted = self.content.winfo_reqheight()
-        others = self.panel.winfo_reqheight() - int(canvas.cget("height"))
+        # Row by row: the panel's own total is late to follow a change of the
+        # canvas, and a height worked out from that is wrong until the next one
+        others = sum(int(str(side)) for side in self.panel.cget("padding")[1::2]) + sum(
+            row.winfo_reqheight() + self._space_around(row)
+            for row in self.panel.grid_slaves()
+            if row is not canvas.master
+        )
         height = max(min(wanted, self.panel.winfo_height() - others), 80)
         if self.panel.winfo_height() > 1 and height != int(canvas.cget("height")):
             canvas.configure(height=height)
@@ -265,6 +272,12 @@ class ReviewWindow:
         else:
             self.content_scrollbar.grid_remove()
             canvas.yview_moveto(0)
+
+    @staticmethod
+    def _space_around(row):
+        """The empty space above and below a row (grid's pady)."""
+        pady = row.grid_info()["pady"]
+        return sum(pady) if isinstance(pady, tuple) else 2 * int(pady)
 
     def _on_content_resize(self, event):
         self.content_canvas.itemconfigure(self.content_window, width=event.width)

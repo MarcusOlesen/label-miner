@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.2 - 2026-12-17
+- A new look for both windows. The main window has one panel that says how far the batch is and
+  what to do next, with the button for it. The list has columns, keeps the photos' order and shows
+  every photo from the start.
+- "Læs flere billeder" starts the next batch without restarting the program.
+- In the review window the fields are always in view above "Godkend og næste", however many
+  suggestions there are; only the question and the suggestions scroll. Before, long lists pushed
+  the fields out of view, so a label could be approved without them being seen.
+- The review window works from the keyboard: Tab and space pick a product, Ctrl+Enter approves.
+- When the Excel file can't be saved because it is open in Excel, the panel says so, and "Gem igen"
+  saves it once it is closed.
+- Easier to read: every text has a contrast of at least 4.5:1 (the light look had 2.4:1), and the
+  app is sharp on screens set to 125 or 150 %.
+- Label Miner for the Mac, with an Apple chip.
+- The programs are on a downloads page, built and checked by GitHub for every new version.
+- HEIC photos are read with pi-heif, the same library without its encoder, so the programs have
+  no GPL parts. The 338 HEIC photos at hand are read identically.
+
 ## 3.1.1 - 2026-12-17
 - Three rules from 3.1 are removed or tightened, as they fitted a few photos rather than labels in
   general. 321 of the 380 photos are approved automatically instead of 324.

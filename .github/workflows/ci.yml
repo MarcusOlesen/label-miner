@@ -3,20 +3,25 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call: # a release is tested first, see release.yml
 
 jobs:
   test:
-    runs-on: windows-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: ["3.12", "3.13"]
+        include:
+          - { os: windows-latest, python-version: "3.12" }
+          - { os: windows-latest, python-version: "3.13" }
+          - { os: macos-latest, python-version: "3.13" }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       # No OCR engine: the tests replay recorded OCR results. Pillow and
-      # pillow-heif are pinned (-c) because the recordings are keyed by the
+      # pi-heif are pinned (-c) because the recordings are keyed by the
       # decoded pixels.
       - name: Install
         run: pip install -e .[dev,gui] -c requirements.txt

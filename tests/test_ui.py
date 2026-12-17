@@ -486,3 +486,19 @@ def test_cards_and_approving_work_from_the_keyboard(review, dialogs):
     assert window.selected_candidate is window.candidates[1]
     window.window.event_generate("<Command-Return>" if sys.platform == "darwin" else "<Control-Return>")
     assert rec.warnings == [] and app.finished[-1] == ("IMG_0302.HEIC", True)
+
+
+def test_suggestions_get_the_room_there_is(review, dialogs):
+    """They scroll only when the window is full - whichever label was shown
+    before this one, and however much its question took up."""
+    window, app, record = review
+    names = ["15-9/IMG_9167", "24-9/IMG_0302", "24-9/IMG_0296", "24-9/IMG_0275", "24-9/IMG_0283"]
+    for name in names + names[::-1] + names[::2]:
+        window.load_record(record(f"{name}.HEIC"))
+        for _ in range(3):
+            window.window.update()
+        unused = window.approve_button.master.winfo_y() - (
+            window.price_refresh_status.winfo_y() + window.price_refresh_status.winfo_height()
+        )
+        shown, wanted = window.content_canvas.winfo_height(), window.content.winfo_reqheight()
+        assert shown >= wanted or unused <= 20, f"{name}: {shown} of {wanted} shown, {unused} unused"

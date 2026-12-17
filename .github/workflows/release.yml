@@ -1,0 +1,71 @@
+# Publishes the programs on the downloads page:
+#   https://github.com/MarcusOlesen/label-miner/releases/latest
+#
+# To publish a new version, change __version__ in src/label_miner/__init__.py,
+# write its entry in CHANGELOG.md, and push both to main. Any other push to
+# main publishes nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/label_miner/__init__.py)
+          test -n "$version"
+          if gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name' | grep -Fxq "v$version"; then
+            echo "v$version is published already"
+            publish=false
+          else
+            publish=true
+            python3 tools/release_notes.py "$version" # fails now rather than after the builds
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: version
+    if: needs.version.outputs.publish == 'true'
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: [version, test, build]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Label-Miner-*
+          merge-multiple: true
+          path: files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          python3 tools/release_notes.py "$VERSION" > notes.md
+          gh release create "v$VERSION" files/* docs/Label-Miner-Vejledning.pdf \
+            --title "Label Miner $VERSION" --notes-file notes.md --target "$GITHUB_SHA"

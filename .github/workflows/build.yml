@@ -1,0 +1,61 @@
+# Builds the programs for Windows and the Mac, and checks that they run. They
+# are under "Artifacts" on the run's page; release.yml publishes them.
+name: Build
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - packaging/**
+      - tools/check_build.py
+      - .github/workflows/build.yml
+      - requirements.txt
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: Label-Miner-Setup.exe
+            program: dist/Label-Miner/Label-Miner.exe
+          - os: macos-latest # Apple chip; onnxruntime no longer supports Intel Macs
+            file: Label-Miner-Mac.dmg
+            program: dist/Label Miner.app/Contents/MacOS/Label-Miner
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install -e .[ocr,gui,build] -c requirements.txt
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+          ./packaging/build.ps1
+      - name: Build (Mac)
+        if: runner.os == 'macOS'
+        run: bash packaging/build_mac.sh
+      - name: Check that it runs
+        run: python tools/check_build.py "${{ matrix.program }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ runner.os }}
+          path: build/check.png
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: build/installer/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0

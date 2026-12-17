@@ -1,11 +1,13 @@
-"""Builds the Danish user manual, build/Label-Miner-Vejledning.pdf.
+"""Builds the Danish user manual, docs/Label-Miner-Vejledning.pdf.
 
     python docs/manual/make_manual.py            # new screenshots + PDF
     python docs/manual/make_manual.py --no-shots # reuse existing screenshots
 
 The screenshots come from screenshots.py, which drives the real app on the
 fixture photos, and the example rows are the app's own export of them, so the
-manual always matches the program it ships with. The page design is shared
+manual shows the program as it is. The PDF is kept in git, so the installers
+can be built without taking screenshots: build it again after changing how
+the program looks or works. The page design is shared
 with the Label Printer manual (manual_style.py). The installer
 (packaging/installer.iss) includes the PDF, and the "? Hjælp" buttons open it.
 """
@@ -46,10 +48,12 @@ from manual_style import (  # noqa: E402
 )  # fmt: skip
 from screenshots import SHOTS  # noqa: E402
 
-from label_miner.config import APP_VERSION, COLOR_WARNING, EXCEL_COLUMNS, MANUAL_NAME  # noqa: E402
+from label_miner.config import APP_VERSION, EXCEL_COLUMNS, MANUAL_NAME  # noqa: E402
+from label_miner.ui.theme import DARK  # noqa: E402
 
 M.use_screenshots(SHOTS)
-OUT = demo_data.BUILD / MANUAL_NAME
+OUT = demo_data.ROOT / "docs" / MANUAL_NAME
+DOWNLOADS = "https://github.com/MarcusOlesen/label-miner/releases/latest"
 ROWS_FILE = SHOTS / "export_rows.json"
 COMMENTS_COLUMN = EXCEL_COLUMNS[7]
 W = M.CONTENT_W
@@ -63,9 +67,9 @@ def framed_fit(name, max_w, max_h):
     return framed(name, width), width
 
 
-# The review window's question box, as it looks in the app (dark, orange border)
-APP_DARK = M.colors.HexColor("#1C1C1C")
-APP_ORANGE = M.colors.HexColor(COLOR_WARNING)
+# The review window's question box, as it looks in the app
+APP_DARK = M.colors.HexColor(DARK.card)
+APP_ORANGE = M.colors.HexColor(DARK.warning)
 QUESTION = ParagraphStyle("Question", parent=M.CELL_B, textColor=APP_ORANGE, fontSize=10.5, leading=13.5)
 
 
@@ -75,8 +79,8 @@ def question_box(title, width):
         TableStyle(
             [
                 ("BACKGROUND", (0, 0), (-1, -1), APP_DARK),
-                ("BOX", (0, 0), (-1, -1), 1.5, APP_ORANGE),
-                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("LINEBEFORE", (0, 0), (0, -1), 4, APP_ORANGE),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
                 ("RIGHTPADDING", (0, 0), (-1, -1), 8),
                 ("TOPPADDING", (0, 0), (-1, -1), 6),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
@@ -196,18 +200,18 @@ def build_story(export_rows):
             framed("03_liste", img_w),
             callouts(
                 [
-                    (1, "<b>Resultatlisten:</b> én række pr. billede med varenavn, nummer og stand."),
+                    (1, "<b>Resultatlisten:</b> én række pr. billede med varenavn, nummer, stand og pris."),
                     (
                         2,
                         "<b>Status:</b> <font color='#2e8b3e'><b>OK</b></font> betyder, at labelen "
                         "er klar. <font color='#b8860b'><b>Gennemse</b></font> betyder, at du skal "
                         "kigge på den. <font color='#c0392b'><b>Fejl</b></font> betyder, at billedet "
-                        "ikke kunne læses.",
+                        "ikke kunne læses, og <b>Venter</b>, at det ikke er læst endnu.",
                     ),
                     (
                         3,
-                        "<b>Gennemse labels</b> åbner vinduet, hvor du tjekker dem. Tallet viser, hvor "
-                        "mange der venter. Knappen forsvinder, når der ikke er flere.",
+                        "<b>Feltet øverst</b> siger altid, hvor langt du er, og hvad du skal gøre nu. Her er "
+                        "det <b>Gennemse labels</b> – tallet viser, hvor mange der venter.",
                     ),
                     (4, "<b>? Hjælp</b> åbner denne vejledning."),
                 ],
@@ -233,7 +237,7 @@ def build_story(export_rows):
         ),
         (
             "Vælg ZIP-filen",
-            "Åbn Label Miner, og klik på <b>Vælg billeder eller ZIP</b> – eller træk "
+            "Åbn Label Miner, og klik på <b>Vælg billeder eller ZIP-fil</b> – eller træk "
             f"ZIP-filen ind i vinduet. {link('trin1', 'Se trin 1')}",
         ),
         (
@@ -305,8 +309,8 @@ def build_story(export_rows):
                     [
                         (
                             1,
-                            "<b>Vælg billeder eller ZIP</b> åbner et vindue, hvor du vælger ZIP-filen (eller "
-                            "flere billeder).",
+                            "<b>Vælg billeder eller ZIP-fil</b> åbner et vindue, hvor du vælger ZIP-filen "
+                            "(eller flere billeder).",
                         ),
                         (
                             2,
@@ -348,13 +352,13 @@ def build_story(export_rows):
                     [
                         (
                             1,
-                            "<b>Bjælken</b> viser, hvor mange billeder der er læst, og cirka hvor lang "
+                            "<b>Feltet øverst</b> viser, hvor mange billeder der er læst, og cirka hvor lang "
                             "tid der er tilbage.",
                         ),
                         (
                             2,
-                            "<b>Listen</b> fyldes op, efterhånden som billederne bliver læst. "
-                            "Den hopper ikke, så du kan læse rækkerne imens.",
+                            "<b>Listen</b> har alle billederne fra starten og bliver udfyldt, efterhånden "
+                            "som de bliver læst.",
                         ),
                     ],
                     W - img_w - GAP,
@@ -399,12 +403,19 @@ def build_story(export_rows):
                         "<b>Hvilken vare er det?</b> Forslag fra hjemmesiden med billede og pris. "
                         f"{link('vaelg', 'Se hvordan du vælger')}",
                     ),
-                    (3, "<b>Felterne</b> med ⚠ er dem, spørgsmålet handler om. Du kan rette i alle felter."),
-                    (4, "<b>Godkend og næste</b> gemmer og går videre. Det er den eneste grønne knap."),
+                    (
+                        3,
+                        "<b>Felterne</b> er det, du godkender. Dem med ⚠ handler spørgsmålet om, men du kan "
+                        "rette dem alle.",
+                    ),
+                    (
+                        4,
+                        "<b>Godkend og næste</b> (Ctrl+Enter) gemmer og går videre.",
+                    ),
                     (
                         5,
-                        "<b>Spring over – ret senere</b> går videre uden at gemme. Har du rettet noget, "
-                        "bliver du spurgt, om det skal gemmes.",
+                        "<b>Spring over</b> går videre uden at gemme. Har du rettet noget, bliver du spurgt, "
+                        "om det skal gemmes.",
                     ),
                     (6, "<b>Åbn hjemmeside</b> viser varen på moebelkompagniet.dk."),
                     (7, "<b>Billedet</b> er zoomet ind på labelen."),
@@ -443,8 +454,16 @@ def build_story(export_rows):
             [
                 callouts(
                     [
-                        (1, "<b>Klik på varen</b>, der passer. Den får en grøn kant og et ✓."),
-                        (2, "<b>Varenavnet</b> bliver skiftet til navnet fra hjemmesiden."),
+                        (
+                            1,
+                            "<b>Klik på varen</b>, der passer. Den får en grøn kant og et ✓. Her er den "
+                            "valgt på forhånd, fordi den har hele labelens navn.",
+                        ),
+                        (
+                            2,
+                            "<b>Varenavnet</b> bliver skiftet til navnet fra hjemmesiden – og er nummeret "
+                            "på labelen tastet forkert, bliver det rettet.",
+                        ),
                         (3, "<b>Prisen</b> bliver udfyldt: tilbudspris og normalpris i parentes."),
                     ],
                     W - img_w - GAP,
@@ -578,7 +597,7 @@ def build_story(export_rows):
                 "Fundet via navnet",
                 [
                     (1, "Nummeret er et leverandørnummer, der ikke findes på hjemmesiden."),
-                    (2, "Passer forslaget, så klik på det, og godkend."),
+                    (2, "Forslaget er valgt på forhånd. Passer det, så godkend."),
                 ],
             ),
         )
@@ -641,7 +660,7 @@ def build_story(export_rows):
                     [
                         (
                             1,
-                            "<b>Excel gemt:</b> filen ligger i samme mappe som ZIP-filen (eller i "
+                            "<b>Excel-filen er gemt:</b> den ligger i samme mappe som ZIP-filen (eller i "
                             "mappen, du har valgt under <b>⚙</b>) og har mappens navn, fx <i>24-9.xlsx</i>.",
                         ),
                         (
@@ -649,6 +668,8 @@ def build_story(export_rows):
                             "<b>Kopiér resultat</b> kopierer rækkerne, så de kan sættes direkte ind i "
                             "Google Sheets (Ctrl+V).",
                         ),
+                        (3, "<b>Åbn Excel-filen</b>, hvis du vil se den."),
+                        (4, "<b>Læs flere billeder</b> går tilbage til start, klar til den næste mappe."),
                     ],
                     W - img_w - GAP,
                 ),
@@ -667,7 +688,7 @@ def build_story(export_rows):
         wanted = ["Varenavn", "MK Varenummer", "MK ordrenr", "STAND", "STK", COMMENTS_COLUMN]
         idx = [header.index(c) for c in wanted]
         priced = [r for r in export_rows[2:] if r[idx[-1]] and not str(r[idx[-1]]).startswith("OBS")]
-        body = [[str(r[i] or "") for i in idx] for r in priced[:4]]
+        body = [[str(r[i] or "") for i in idx] for r in priced[:3]]
         s.append(p("Sådan ser rækkerne ud (uddrag fra eksemplet):", SMALL))
         s.append(
             colour_table(
@@ -789,8 +810,8 @@ def build_story(export_rows):
                         (
                             3,
                             "<b>Åbn Excel-filen, når den er gemt</b> (fra): filen åbnes, første gang den "
-                            "gemmes. Luk den i Excel, før du retter en label bagefter – ellers kan den "
-                            "ikke gemmes igen.",
+                            "gemmes. Er den åben i Excel, når du retter en label bagefter, kan den ikke "
+                            "gemmes: luk den, og tryk på <b>Gem igen</b>.",
                         ),
                         (
                             4,
@@ -915,9 +936,9 @@ def build_story(export_rows):
             "Tryk på <b>Gennemse labels</b> – du fortsætter, hvor du slap.",
         ],
         [
-            "Excel-filen er ikke gemt",
-            "Den gemmes først, når alle labels er gennemset.",
-            "Gennemse de sidste (tallet står på knappen).",
+            "»Excel-filen er ikke gemt«",
+            "Filen er åben i Excel, og så kan den ikke ændres.",
+            "Luk den i Excel, og tryk på <b>Gem igen</b>.",
         ],
         [
             "Der er ingen billeder i gennemse-vinduet",
@@ -972,17 +993,17 @@ def build_story(export_rows):
         TITLE["installation"],
         "installation",
         "Til nye computere",
-        "Programmet installeres med én fil: <b>Label-Miner-Setup.exe</b> (ca. 130 MB). "
-        "Der skal ikke installeres andet.",
+        f"Den nyeste version ligger altid på <link href='{DOWNLOADS}' color='#0B5CAD'>"
+        "github.com/MarcusOlesen/label-miner/releases/latest</link>. Der skal ikke installeres andet.",
     )
     half = (W - GAP) / 2
     s.append(
         two_col(
             [
-                p("Første gang", H2),
+                p("Første gang på Windows", H2),
                 callouts(
                     [
-                        (1, "Dobbeltklik på <b>Label-Miner-Setup.exe</b>."),
+                        (1, "Hent <b>Label-Miner-Setup.exe</b> fra siden, og dobbeltklik på den."),
                         (
                             2,
                             "Siger Windows »Windows beskyttede din pc«, så klik på <b>Flere oplysninger</b> "
@@ -1002,27 +1023,29 @@ def build_story(export_rows):
                 note("Programmet skal have <b>internet</b> for at finde priserne på hjemmesiden."),
             ],
             [
-                p("Opdatering", H2),
+                p("Opdatering på Windows", H2),
                 p(
-                    "Kør den nye <b>Label-Miner-Setup.exe</b> på samme måde. Den erstatter den gamle "
-                    "version og rydder op efter den – du skal ikke afinstallere først. Er Label Miner "
-                    "åben, bliver den lukket først."
+                    "Hent og kør den nye <b>Label-Miner-Setup.exe</b> på samme måde. Den erstatter den "
+                    "gamle version – du skal ikke afinstallere først, og dine indstillinger bliver husket."
                 ),
                 Spacer(1, 8),
-                p("Det bliver installeret", H2),
-                colour_table(
-                    ["Hvad", "Hvor"],
+                p("På en Mac (med Apple-chip: M1 eller nyere)", H2),
+                callouts(
                     [
-                        ["Programmet", "Ikon på skrivebordet og i Start-menuen"],
-                        [
-                            "Denne vejledning",
-                            "<b>?&nbsp;Hjælp</b> i programmet, eller Start-menuen "
-                            "(<i>Label Miner – Vejledning</i>)",
-                        ],
-                        ["Afinstallering", "Start-menuen (<i>Afinstaller Label Miner</i>)"],
+                        (
+                            1,
+                            "Hent <b>Label-Miner-Mac.dmg</b> fra siden, åbn den, og træk <b>Label Miner</b> "
+                            "over i <b>Programmer</b>.",
+                        ),
+                        (
+                            2,
+                            "Første gang siger Mac'en, at den ikke kan kontrollere programmet. Klik på "
+                            "<b>Færdig</b>, åbn <b>Systemindstillinger → Anonymitet &amp; sikkerhed</b>, rul "
+                            "ned, og klik på <b>Åbn alligevel</b>. Det skal kun gøres én gang.",
+                        ),
+                        (3, "Opdatering: gør det samme, og sig ja til at erstatte den gamle."),
                     ],
-                    [half * 0.35, half * 0.65],
-                    ("neutral", "accent"),
+                    half,
                 ),
             ],
             half,

@@ -1,6 +1,6 @@
 # Label Miner
 
-A Windows desktop app that reads the price labels on photos of furniture, finds each product on the
+A desktop app for Windows and the Mac that reads the price labels on photos of furniture, finds each product on the
 shop's webshop and exports a spreadsheet: a batch of photos becomes rows ready to paste into the
 shop's Google Sheet. It only asks a person about the labels it isn't sure of.
 
@@ -9,6 +9,14 @@ shop's Google Sheet. It only asks a person about the labels it isn't sure of.
 It is the first half of a two-step workflow at a furniture outlet. Label Miner fills the sheet from
 photos of incoming items; [Label Printer](https://github.com/MarcusOlesen/label-printer) prints the price labels from
 that sheet.
+
+## Download
+
+**[Download the latest version](https://github.com/MarcusOlesen/label-miner/releases/latest)** -
+`Label-Miner-Setup.exe` for Windows, `Label-Miner-Mac.dmg` for a Mac with an Apple chip (M1 or newer).
+
+The programs aren't signed with a paid certificate, so Windows and the Mac both warn the first time.
+The downloads page and the [manual](docs/Label-Miner-Vejledning.pdf) (in Danish) say what to click.
 
 ## How it works
 
@@ -73,7 +81,7 @@ STAND: B
   (number and name) before comes first, already selected (`choices.py`) - a suggestion only.
   Nothing is saved until the user presses "Godkend".
 
-![The main window after a batch: labels approved automatically in green, labels waiting for review in orange](docs/images/main-window.png)
+![The main window after a batch: the panel at the top says that seven labels are waiting for review, and the list shows every photo with its status, product and price](docs/images/main-window.png)
 
 ## Results
 
@@ -106,6 +114,10 @@ asks, `LABEL_MINER_RECORD_SHOP=1` records the missing ones (see `tests/harness.p
   touches a folder another running instance uses.
 - `test_ui.py` and `test_app.py` (marked `gui`) test the review window's behaviour, and a whole
   batch driven through the main window from photos to Excel.
+- `test_next_step.py` covers what the main window says to do at each point of a batch, and
+  `test_theme.py` that every text colour can be read, in both looks.
+
+GitHub runs them on Windows and on a Mac for every push.
 
 `tools/run_label_tests.py` runs the same scoring over a larger, private photo set. With
 `--labels-only` it checks how the labels are read on every real photo there is, without the
@@ -121,7 +133,8 @@ labels to the answer key, marked `"checked": false` until they have been looked 
 
 ## Getting started
 
-Requires Python 3.10+ on Windows. The pipeline and the tests also run elsewhere.
+Requires Python 3.10+ on Windows or a Mac. (On a Mac, use Python from python.org: the one that comes
+with it has an old Tk. Activate with `source .venv/bin/activate`.)
 
 ```powershell
 python -m venv .venv
@@ -138,8 +151,9 @@ python -m label_miner                           # start the app (--debug prints 
 
 ```
 src/label_miner/
-  config.py       constants: shop URL, sizes, workers, export columns, colours
-  settings.py     the user's settings, kept in %APPDATA%\Label Miner\settings.json
+  config.py       constants: shop URL, sizes, workers, export columns
+  settings.py     the user's settings, kept in a small JSON file
+  system.py       what differs between Windows and the Mac
   choices.py      products the user picked for a label, suggested first next time
   records.py      the typed records: Label, Candidate, ShopResult, Record
   ocr.py          OCR engine, text blocks, the label's lines in reading order
@@ -151,9 +165,17 @@ src/label_miner/
   pipeline.py     one photo end to end
   review.py       the question shown for a doubtful label
   batch.py        zip extraction, temp-folder clean-up, export rows
-  ui/             Tkinter main window, review window, theme
+  ui/             the Tkinter windows:
+    app.py            the main window, and reading a batch in the background
+    next_step.py      what it says to do next
+    results_list.py   the list of photos
+    settings_page.py  the settings
+    review_window.py  one doubtful label: the question, the fields, the verdict
+    product_cards.py  the webshop's suggestions
+    photo_view.py     the photo: zoom, turn, crop
+    theme.py          colours, fonts and small shared widgets
 tests/            pytest suite, replay harness and fixtures
-tools/            regression run over a private photo set
+tools/            regression run over a private photo set, check of the built programs
 docs/manual/      generators for the Danish manual, guides and practice pack
 packaging/        PyInstaller spec, Inno Setup installer, build scripts
 ```
@@ -165,19 +187,26 @@ its lines out of the photo and splits them into a `Label`. A new design is a new
 The user interface is in Danish, as the app is used in a Danish shop. Code, comments and docs are
 in English.
 
-## Building the installer
+## Releasing a new version
+
+Change `__version__` in `src/label_miner/__init__.py`, write its entry in `CHANGELOG.md`, and push both
+to `main`. GitHub then runs the tests, builds the programs for Windows and the Mac, starts each one with
+a photo to see that it reads it, and publishes them on the
+[downloads page](https://github.com/MarcusOlesen/label-miner/releases) (`.github/workflows/release.yml`).
+
+When the windows look or work differently, build the manual again first. It takes screenshots, so it
+needs Windows, and it is kept in git:
 
 ```powershell
-pip install -r requirements.txt
+pip install -r requirements.txt reportlab
 pip install -e . --no-deps
-winget install --id JRSoftware.InnoSetup -e
-powershell -File packaging\build.ps1
+python docs\manual\make_manual.py
 ```
 
-This builds the manual, freezes the app with PyInstaller (`dist\Label-Miner\`, with the OCR models
-bundled so it works offline) and packages it with Inno Setup into
-`build\installer\Label-Miner-Setup.exe`. That is a per-user install with no admin rights needed, a
-Danish installer, and in-place upgrades.
+The programs can also be built by hand, on the system they are for: `packaging\build.ps1` (with
+[Inno Setup](https://jrsoftware.org/isinfo.php) installed) or `packaging/build_mac.sh`. Both freeze the app with PyInstaller, with the
+OCR models bundled so it works offline. The Windows installer is per user, needs no admin rights and
+upgrades in place.
 
 `docs/manual/` also builds a one-page photo guide, a label guide and a practice pack with an
 answer sheet, all from the fixture photos.

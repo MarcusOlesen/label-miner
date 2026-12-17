@@ -1,3 +1,5 @@
 """Label Miner - reads price labels on photos of furniture and finds the products on the webshop."""
 
-__version__ = "3.1.1"
+# The only place the version is written: pushing a new one to main publishes it
+# (see .github/workflows/release.yml)
+__version__ = "3.2"

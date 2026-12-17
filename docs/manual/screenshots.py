@@ -46,7 +46,7 @@ DEMO = [
     ("24-9/IMG_0276.HEIC", "auto"),
     ("24-9/IMG_0283.HEIC", "part of an item"),
     ("15-9/IMG_9161.HEIC", "auto"),
-    ("24-9/IMG_0292.HEIC", "pick the right variant"),
+    ("15-9/IMG_9167.HEIC", "the number is mistyped: pick the product"),
     ("24-9/IMG_0268.HEIC", "auto"),
     ("24-9/IMG_0296.HEIC", "not on the webshop"),
     ("4-11/IMG_0983.JPG", "auto"),
@@ -75,7 +75,7 @@ class Session:
         self.app = app_module.LabelMinerApp(self.root, theme_applied=apply_theme(self.root))
         self.app.http_session = demo_data.ReplaySession()
         self.scale = self.root.winfo_fpixels("1i") / 96
-        self.root.geometry(f"{round(1000 * self.scale)}x{round(640 * self.scale)}+30+30")
+        self.root.geometry(f"{round(1000 * self.scale)}x{round(660 * self.scale)}+30+30")
         self.batch_dir = Path(tempfile.mkdtemp(prefix="label_miner_manual_")) / "24-9"
         self.batch_dir.mkdir()
 
@@ -89,20 +89,6 @@ class Session:
         y = widget.winfo_rooty() - self.origin[1]
         p = round(pad * self.scale)
         return (x - p, y - p, x + widget.winfo_width() + p, y + widget.winfo_height() + p)
-
-    @staticmethod
-    def find(root, text):
-        """First widget whose text is ``text``."""
-        todo = [root]
-        while todo:
-            widget = todo.pop(0)
-            try:
-                if widget.cget("text") == text:
-                    return widget
-            except tk.TclError:
-                pass
-            todo.extend(widget.winfo_children())
-        raise LookupError(text)
 
     def close(self):
         self.root.destroy()
@@ -194,8 +180,8 @@ def steps(s, out, result):
     # 1. Start screen ---------------------------------------------------------
     img = s.shot()
     button = s.box(app.select_button)
-    hint = s.box(s.find(app.select_frame, "...eller træk billeder eller en ZIP-fil ind i vinduet"))
-    help_button = s.box(s.find(app.select_frame, "?  Hjælp"))
+    hint = s.box(app.drop_hint)
+    help_button = s.box(app.start_help_button)
     settings_button = s.box(app.settings_button)
     save(
         "01_start",
@@ -216,10 +202,10 @@ def steps(s, out, result):
     # window narrowed to the settings' own column ------------------------------
     full_size = s.root.geometry()
     s.root.geometry(f"{d(600)}x{d(640)}")
-    app.open_settings()
+    settings = app.open_settings()
     yield 600
     img = s.shot()
-    rows = app.settings_rows
+    rows = settings.rows
     save(
         "15_indstillinger",
         annotate(
@@ -227,7 +213,7 @@ def steps(s, out, result):
             scale=sc,
             circles=[
                 (1, left_of(s.box(rows["save_excel"][1]), d(24))),
-                (2, left_of(s.box(app.folder_text), d(22))),
+                (2, left_of(s.box(settings.folder_text), d(22))),
                 (3, left_of(s.box(rows["open_excel"][1]), d(24))),
                 (4, left_of(s.box(rows["stk_from_antal"][1]), d(24))),
                 (5, left_of(s.box(rows["shop_lookup"][1]), d(24))),
@@ -241,33 +227,34 @@ def steps(s, out, result):
     yield 300
 
     # 2. Reading: taken while the batch is still being worked on ---------------
-    for name, _ in DEMO:
-        shutil.copy(demo_data.PHOTOS / name, s.batch_dir / Path(name).name)
-    app.begin_processing(sorted(s.batch_dir.iterdir()))
-    yield lambda: app.work_completed >= 5
+    # In the order above, so the first rows show a bit of everything
+    files = [shutil.copy(demo_data.PHOTOS / name, s.batch_dir / Path(name).name) for name, _ in DEMO]
+    app.begin_processing(files)
+    yield lambda: app.photos_read >= 5
     img = s.shot()
-    progress = s.box(app.progress_frame)
-    tree = s.box(app.results_tree, pad=0)
+    panel_box = s.box(app.step_panel, pad=0)
+    tree = s.box(app.results.tree, pad=0)
     save(
         "02_laeser",
         annotate(
             img,
             scale=sc,
-            boxes=[progress],
-            circles=[(1, right_of(progress, d(-30))), (2, (tree[2] - d(60), tree[1] + d(90)))],
+            boxes=[panel_box],
+            circles=[
+                (1, ((panel_box[0] + panel_box[2]) // 2, panel_box[1] + d(36))),
+                (2, (tree[0] + d(250), tree[1] + d(20))),
+            ],
         ),
     )
 
     # 3. Batch read, reviews waiting -------------------------------------------
-    yield lambda: not app.processing and app.work_completed >= len(DEMO)
+    yield lambda: not app.processing and app.photos_read >= len(DEMO)
     yield 800
     img = s.shot()
     save("readme_main_window", img)  # without callouts, for the README
-    tree = s.box(app.results_tree, pad=0)
+    tree = s.box(app.results.tree, pad=0)
     review_button = s.box(app.review_button)
-    status_col_x = tree[0] + d(250)
-    help_button = s.box(s.find(app.work_frame, "?  Hjælp"))
-    review_hint = s.box(s.find(app.review_bar, "Nogle labels skal tjekkes, før de kan eksporteres."))
+    help_button = s.box(app.help_button)
     save(
         "03_liste",
         annotate(
@@ -275,10 +262,10 @@ def steps(s, out, result):
             scale=sc,
             boxes=[review_button],
             circles=[
-                (1, (tree[2] - d(60), tree[1] + d(120))),
-                (2, (status_col_x, tree[1] + d(10))),
-                (3, right_of(review_hint, d(26))),
-                (4, below(help_button, d(20))),
+                (1, (tree[0] + d(250), tree[1] + d(20))),
+                (2, (tree[0] + d(70), tree[1] + d(20))),
+                (3, left_of(review_button, d(26))),
+                (4, left_of(help_button, d(26))),
             ],
         ),
     )
@@ -291,14 +278,11 @@ def steps(s, out, result):
     records = {record.path.name: record for record in app.records}
     shots = {}
 
-    def review(name, select=None, tools=False):
+    def review(name, tools=False):
         window.load_record(records[name])
-        if tools != window.tools_visible:
-            window.toggle_tools()
+        if tools != window.photo.tools_visible:
+            window.photo.toggle_tools()
         yield 2500  # the product photos on the cards load in the background
-        if select is not None:
-            window.select_candidate(select)
-            yield 300
         shots["img"] = s.shot(window.window)
 
     def panel(img):
@@ -312,13 +296,14 @@ def steps(s, out, result):
     img = shots["img"]
     save("readme_review_window", img)
     question = s.box(window.question_frame)
-    cards = s.box(window.choices_frame)
+    cards = s.box(window.cards)
+    cards = (*cards[:3], min(cards[3], s.box(window.content_canvas)[3]))  # the part in view
     fields = s.box(window.entry_labels["mk_varenummer"][0])
-    approve = s.box(s.find(window.window, "✓  Godkend og næste"))
-    skip = s.box(s.find(window.window, "Spring over – ret senere"))
-    web = s.box(s.find(window.window, "Åbn hjemmeside"))
-    photo = s.box(window.image_canvas, pad=0)
-    photo_buttons = s.box(window.zoom_button.master)
+    approve = s.box(window.approve_button)
+    skip = s.box(window.skip_button)
+    web = s.box(window.website_button)
+    photo = s.box(window.photo.canvas, pad=0)
+    photo_buttons = s.box(window.photo.actions)
     save(
         "04_gennemse",
         annotate(
@@ -330,24 +315,17 @@ def steps(s, out, result):
                 (2, left_of(cards, d(22))),
                 (3, left_of(fields, d(22))),
                 (4, left_of(approve, d(22))),
-                (5, left_of(skip, d(22))),
-                (6, right_of(web, d(-26))),
+                (5, above(skip, d(16))),
+                (6, right_of(web, d(22))),
                 (7, (photo[0] + d(40), photo[1] + d(40))),
                 (8, above(photo_buttons, d(18))),
             ],
         ),
     )
 
-    yield from review("IMG_0292.HEIC", select=2)
-    # Scroll so the chosen card and the price field are both in view
-    content = window.content_canvas
-    total = content.bbox("all")[3]
-    price = window.entries["price"]
-    price_bottom = price.winfo_rooty() + price.winfo_height() - content.winfo_rooty() + content.canvasy(0)
-    content.yview_moveto(max(0.0, (price_bottom + d(12) - content.winfo_height()) / total))
-    yield 300
-    img = s.shot(window.window)
-    chosen = s.box(window.candidate_cards[2]["frame"])
+    yield from review("IMG_9167.HEIC")  # the likely product is picked already
+    img = shots["img"]
+    chosen = s.box(window.cards.cards[0]["frame"])
     name_field = s.box(window.entries["varenavn"])
     price_field = s.box(window.entries["price"])
     save(
@@ -360,7 +338,7 @@ def steps(s, out, result):
                 circles=[
                     (1, left_of(chosen, d(22))),
                     (2, left_of(name_field, d(22))),
-                    (3, left_of(price_field, d(22))),
+                    (3, right_of(price_field, d(-30))),
                 ],
             )
         ),
@@ -369,7 +347,7 @@ def steps(s, out, result):
     yield from review("IMG_0283.HEIC")
     img = shots["img"]
     question = s.box(window.question_frame)
-    card = s.box(window.candidate_cards[0]["frame"])
+    card = s.box(window.cards.cards[0]["frame"])
     note = s.box(window.entries["price"])
     save(
         "06_delvis",
@@ -418,7 +396,7 @@ def steps(s, out, result):
     yield from review("IMG_0275.HEIC")
     img = shots["img"]
     question = s.box(window.question_frame)
-    card = s.box(window.candidate_cards[0]["frame"])
+    card = s.box(window.cards.cards[0]["frame"])
     save(
         "09_via_navn",
         panel(
@@ -433,12 +411,13 @@ def steps(s, out, result):
 
     yield from review("IMG_0285.HEIC", tools=True)
     img = shots["img"]
-    rotate = s.box(s.find(window.window, "⟲ Drej"))
-    zoom = s.box(window.zoom_button)
-    reread = s.box(s.find(window.window, "↻ Læs billedet igen"))
-    slider = s.box(window.rotation_slider)
-    mirror = s.box(s.find(window.window, "Spejl"))
-    raw = s.box(window.raw_text_widget)
+    tools = window.photo
+    rotate = s.box(tools.turn_left)
+    zoom = s.box(tools.zoom_button)
+    reread = s.box(tools.reread_button)
+    slider = s.box(tools.rotation_slider)
+    mirror = s.box(tools.mirror_button)
+    raw = s.box(tools.raw_text)
     save(
         "10_billede",
         annotate(
@@ -449,13 +428,13 @@ def steps(s, out, result):
                 (1, above(rotate, d(18))),
                 (2, above(zoom, d(18))),
                 (3, above(reread, d(18))),
-                (4, above(slider, d(10))),
-                (5, left_of(mirror, d(-30))),
+                (4, (slider[2] - d(50), (slider[1] + slider[3]) // 2)),
+                (5, below(mirror, d(14))),
                 (6, right_of(raw, d(-30))),
             ],
         ),
     )
-    window.toggle_tools()
+    window.photo.toggle_tools()
 
     # 11. All reviewed -> exported ----------------------------------------------
     for record in app.records:
@@ -465,16 +444,26 @@ def steps(s, out, result):
     window.hide()
     yield lambda: app.exported
     yield 800
+    # The folder as a user would have it, not this computer's temp folder
+    app.step_detail.configure(text="I C:\\Users\\Butik\\Downloads.")
+    yield 100
     img = s.shot()
-    ready = s.box(app.export_ready_label)
+    ready = s.box(app.step_title)
     copy = s.box(app.copy_button)
+    open_file = s.box(app.open_button)
+    again = s.box(app.again_button)
     save(
         "11_eksport",
         annotate(
             img,
             scale=sc,
-            boxes=[ready, copy],
-            circles=[(1, right_of(ready, d(30))), (2, right_of(copy, d(30)))],
+            boxes=[copy],
+            circles=[
+                (1, (ready[0] + d(330), (ready[1] + ready[3]) // 2)),
+                (2, above(copy, d(18))),
+                (3, above(open_file, d(18))),
+                (4, above(again, d(18))),
+            ],
         ),
     )
     export_path = app.export_path
@@ -484,15 +473,15 @@ def steps(s, out, result):
     editor.window.geometry(f"{d(1180)}x{d(780)}+60+60")
     yield 2500
     img = s.shot(editor.window)
-    save_button = s.box(s.find(editor.window, "✓  Gem ændringer"))
-    close = s.box(s.find(editor.window, "Luk"))
+    save_button = s.box(editor.approve_button)
+    close = s.box(editor.skip_button)
     save(
         "12_rediger",
         annotate(
             img,
             scale=sc,
             boxes=[save_button],
-            circles=[(1, left_of(save_button, d(22))), (2, left_of(close, d(22)))],
+            circles=[(1, left_of(save_button, d(22))), (2, above(close, d(16)))],
         ),
     )
     editor.window.destroy()

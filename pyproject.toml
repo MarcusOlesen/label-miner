@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "label-miner"
-version = "3.1.1"
+dynamic = ["version"]
 description = "Reads price labels on photos of furniture, finds the products on the webshop and exports a spreadsheet."
 readme = "README.md"
 license = "MIT"
@@ -13,7 +13,7 @@ authors = [{ name = "Marcus Olesen" }]
 requires-python = ">=3.10"
 dependencies = [
     "Pillow>=10",
-    "pillow-heif>=0.16",   # iPhone photos (HEIC)
+    "pi-heif>=0.16",   # iPhone photos (HEIC); pillow-heif without the encoder, which is GPL
     "requests>=2.31",
     "openpyxl>=3.1",
 ]
@@ -27,6 +27,9 @@ build = ["pyinstaller>=6"]
 
 [project.scripts]
 label-miner = "label_miner.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "label_miner.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

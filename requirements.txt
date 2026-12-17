@@ -3,7 +3,7 @@
 #
 # Pinning matters here: the rapidocr version fixes which OCR models ship with
 # the app, and the recorded OCR in tests/fixtures is keyed by the decoded image
-# pixels, which depend on the Pillow and pillow-heif versions.
+# pixels, which depend on the Pillow and pi-heif versions.
 
 # Runtime
 numpy==2.5.3
@@ -11,7 +11,7 @@ onnxruntime==1.31.1
 opencv-python==5.0.0.93
 openpyxl==3.1.5
 pillow==12.3.0
-pillow_heif==1.7.0
+pi_heif==1.4.0
 pyclipper==1.4.0
 rapidocr==3.9.2
 requests==2.34.2

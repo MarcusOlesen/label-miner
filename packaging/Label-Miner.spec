@@ -1,27 +1,35 @@
 # -*- mode: python ; coding: utf-8 -*-
 #
-# PyInstaller recipe: src/label_miner -> dist\Label-Miner\Label-Miner.exe
+# PyInstaller recipe: src/label_miner -> dist/Label-Miner/Label-Miner.exe on
+# Windows, dist/Label Miner.app on a Mac.
 #
-# Built by packaging\build.ps1, or on its own from the repository root:
-#   python -m PyInstaller packaging\Label-Miner.spec --noconfirm
+# Built by packaging/build.ps1 and build_mac.sh, or on its own from the
+# repository root:
+#   python -m PyInstaller packaging/Label-Miner.spec --noconfirm
 #
 # "onedir" rather than "onefile": onefile would unpack the whole app into a
 # temp folder on every launch - slower, and more often flagged by antivirus
 # programs.
 
 import os
+import re
+import sys
+from importlib import metadata
 
 from PyInstaller.utils.hooks import collect_all
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 SRC = os.path.join(ROOT, "src")
 ICON = os.path.join(SRC, "label_miner", "assets", "label_miner.ico")
+MANUAL = os.path.join(ROOT, "docs", "Label-Miner-Vejledning.pdf")
+with open(os.path.join(SRC, "label_miner", "__init__.py"), encoding="utf-8") as file:
+    VERSION = re.search(r'__version__ = "(.+)"', file.read()).group(1)
 
 # Packages that load data files or import modules dynamically, and have no
 # pyinstaller-hooks-contrib hook to collect them. (onnxruntime, cv2, sv_ttk
 # and tkinterdnd2 do have one.)
 NEEDS_COLLECT_ALL = [
-    "pillow_heif",
+    "pi_heif",
     "rapidocr",  # its OCR models, default configs and lazily imported engines
 ]
 
@@ -65,8 +73,31 @@ for package_name in NEEDS_COLLECT_ALL:
     binaries += package_binaries
     hiddenimports += [name for name in package_hiddenimports if not is_excluded(name)]
 
-# util.resource_path() looks for this at the root of the bundle.
-datas += [(ICON, ".")]
+# util.resource_path() looks for these at the root of the bundle.
+datas += [(ICON, "."), (MANUAL, ".")]
+
+# The licence texts of everything that is bundled (see THIRD_PARTY_NOTICES.md)
+datas += [(os.path.join(ROOT, name), "licenses") for name in ("LICENSE", "THIRD_PARTY_NOTICES.md")]
+for package_name in (
+    "rapidocr",
+    "onnxruntime",
+    "opencv-python",
+    "pyclipper",
+    "shapely",
+    "numpy",
+    "pillow",
+    "pi-heif",
+    "requests",
+    "openpyxl",
+    "sv-ttk",
+    "tkinterdnd2",
+):
+    for file in metadata.files(package_name) or ():
+        # In the package's metadata, or at the top of the package itself
+        in_metadata = ".dist-info" in file.parts[0]
+        is_licence = re.match(r"(licen[cs]e|copying|notice|thirdpartynotices)", file.name, re.IGNORECASE)
+        if is_licence and (in_metadata or len(file.parts) == 2):
+            datas.append((str(file.locate()), os.path.join("licenses", package_name)))
 
 a = Analysis(
     [os.path.join(SPECPATH, "launcher.py")],
@@ -105,3 +136,29 @@ coll = COLLECT(
     upx_exclude=[],
     name="Label-Miner",
 )
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="Label Miner.app",
+        icon=ICON,
+        bundle_identifier="dk.marcusolesen.label-miner",
+        version=VERSION,
+        info_plist={
+            "CFBundleDisplayName": "Label Miner",
+            "CFBundleDevelopmentRegion": "da",
+            "NSHighResolutionCapable": True,
+            # The light look is the app's own setting, not the Mac's
+            "NSRequiresAquaSystemAppearance": False,
+            # Photos and zip files can be dropped on the icon, but double-clicking
+            # one still opens the program it did before
+            "CFBundleDocumentTypes": [
+                {
+                    "CFBundleTypeName": "Billeder eller ZIP-fil",
+                    "CFBundleTypeRole": "Viewer",
+                    "LSHandlerRank": "None",
+                    "LSItemContentTypes": ["public.image", "public.zip-archive"],
+                }
+            ],
+        },
+    )

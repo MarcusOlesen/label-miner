@@ -10,8 +10,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from pi_heif import register_heif_opener
 from PIL import Image, ImageOps
-from pillow_heif import register_heif_opener
 
 from .config import MAX_IMAGE_SIDE, OCR_WORKERS
 from .designs import design_of

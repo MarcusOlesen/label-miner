@@ -1,13 +1,14 @@
 ﻿; Inno Setup script: dist\Label-Miner\ -> build\installer\Label-Miner-Setup.exe
 ;
-; Run packaging\build.ps1, which builds the manual, the app and this installer.
+; Run packaging\build.ps1, which builds the app and this installer.
 ; Per-user install (no admin password), Danish, Start Menu entry, desktop
 ; shortcut and a normal uninstaller.
 ; Saved as UTF-8 with BOM: without it Inno Setup reads the Danish letters wrongly.
 
 #define MyAppName "Label Miner"
-; Keep in sync with __version__ in src\label_miner\__init__.py.
-#define MyAppVersion "3.1.1"
+#ifndef MyAppVersion
+  #error Run packaging\build.ps1, which passes the version
+#endif
 #define MyAppExeName "Label-Miner.exe"
 
 [Setup]
@@ -54,7 +55,7 @@ Type: files; Name: "{group}\Uninstall {#MyAppName}.lnk"
 [Files]
 Source: "{#SourcePath}..\dist\Label-Miner\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 ; The "? Hjælp" buttons look for the manual next to Label-Miner.exe
-Source: "{#SourcePath}..\build\Label-Miner-Vejledning.pdf"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourcePath}..\docs\Label-Miner-Vejledning.pdf"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

@@ -1,7 +1,8 @@
 # Third-party software
 
 Label Miner's own code is MIT-licensed (see [LICENSE](LICENSE)). It depends on the packages below,
-which users install themselves with pip. The Windows installer bundles them.
+which users install themselves with pip. The programs on the
+[downloads page](https://github.com/MarcusOlesen/label-miner/releases) bundle them.
 
 ## Python packages
 
@@ -13,7 +14,7 @@ which users install themselves with pip. The Windows installer bundles them.
 | [pyclipper](https://github.com/fonttools/pyclipper), [Shapely](https://shapely.readthedocs.io/) | MIT, BSD-3-Clause | text box geometry inside the OCR engine |
 | [NumPy](https://numpy.org/) | BSD-3-Clause | arrays |
 | [Pillow](https://python-pillow.org/) | MIT-CMU | images |
-| [pillow-heif](https://github.com/bigcat88/pillow_heif) | BSD-3-Clause (bundled libraries: see below) | iPhone photos (HEIC) |
+| [pi-heif](https://github.com/bigcat88/pillow_heif) | BSD-3-Clause (bundled libraries: see below) | iPhone photos (HEIC) |
 | [Requests](https://requests.readthedocs.io/) | Apache-2.0 | webshop lookups |
 | [openpyxl](https://openpyxl.readthedocs.io/) | MIT | Excel export |
 | [sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme) | MIT | dark theme |
@@ -27,20 +28,13 @@ The OCR models ship inside the rapidocr package, and so inside the installer:
 - **RapidOCR's PP-OCR models** (text detection, orientation and recognition), from PaddleOCR,
   licensed under Apache-2.0.
 
-## Native libraries in pillow-heif
+## Native libraries in pi-heif
 
-The pillow-heif wheels for Windows include native libraries with other licences:
-
-- **libheif and libde265 (LGPL-3.0).** These may be redistributed, including commercially. The
-  distributor must include their licence texts and allow users to replace the libraries.
-- **x265 (GPL-2.0).** This is an HEVC *encoder*. Label Miner only reads (decodes) HEIC photos, but
-  the library still ships inside the wheel, and therefore inside the frozen app.
-
-This doesn't affect the source code in this repository, since users install pillow-heif themselves.
-A binary that is sold or otherwise distributed commercially should do one of these:
-
-- use a pillow-heif build without x265, or
-- convert HEIC photos some other way.
+pi-heif is pillow-heif without the encoders, so nothing in the app is under the GPL. Its wheels
+include **libheif and libde265 (LGPL-3.0)**, unchanged, as files of their own next to the app's
+other libraries, where they can be replaced. Their source code is at
+[strukturag/libheif](https://github.com/strukturag/libheif) and
+[strukturag/libde265](https://github.com/strukturag/libde265).
 
 HEVC decoding may also be covered by patents in some countries.
 
@@ -52,8 +46,7 @@ These are not part of the source:
   any licence.
 - **Inno Setup.** Its licence allows distributing the installers it creates.
 
-When distributing the built app, include these packages' licence texts. PyInstaller copies most of
-them into `dist\Label-Miner\_internal\`.
+The packages' own licence texts, and this file, are included in the built app's `licenses` folder.
 
 ## The webshop
 
