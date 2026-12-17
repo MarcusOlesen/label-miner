@@ -1,8 +1,11 @@
 """The colours can be read, in both looks."""
 
+import tkinter as tk
+from tkinter import ttk
+
 import pytest
 
-from label_miner.ui.theme import DARK, LIGHT
+from label_miner.ui.theme import DARK, LIGHT, apply_theme
 
 
 def contrast(one, other):
@@ -25,3 +28,26 @@ def test_text_can_be_read(look):
             assert ratio >= 4.5, f"{text} on {surface}: {ratio:.2f}"
     for green in (look.approve, look.approve_hover, look.approve_pressed):
         assert contrast("#ffffff", green) >= 4.5
+
+
+@pytest.mark.gui
+def test_a_screen_not_shown_yet_follows_a_change_of_look():
+    """On a Mac it didn't, and came up light in a dark window."""
+    try:
+        root = tk.Tk()
+    except tk.TclError as error:  # no display
+        pytest.skip(f"no display: {error}")
+    try:
+        apply_theme(root, "light")
+        root.update()
+        heard = []
+        screen = ttk.Frame(root)
+        for widget in (screen, ttk.Label(screen)):
+            widget.bind("<<ThemeChanged>>", lambda event: heard.append(event.widget), add="+")
+        root.update()
+        heard.clear()
+        apply_theme(root, "dark")
+        root.update()
+        assert set(heard) == {screen, *screen.winfo_children()}
+    finally:
+        root.destroy()

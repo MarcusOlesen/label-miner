@@ -115,6 +115,16 @@ def look(appearance):
     return appearance
 
 
+def _make_real(widget):
+    """Widgets that have never been shown aren't made by the system until they
+    are. On a Mac those don't hear that the theme changes, and would come up
+    in the old look; asking for their id makes them."""
+    if not isinstance(widget, tk.Menu):
+        widget.winfo_id()
+    for child in widget.winfo_children():
+        _make_real(child)
+
+
 def apply_theme(root, appearance="dark"):
     """Apply the sv-ttk theme, dark or light (see look), and the app's own
     styles on top of it. Returns True if sv-ttk is installed. Can be
@@ -127,6 +137,7 @@ def apply_theme(root, appearance="dark"):
         # The theme would also call this, which writes its two colours into
         # every widget there is - over the styles' own
         root.tk.call("proc", "tk_setPalette", "args", "")
+        _make_real(root)
         sv_ttk.set_theme(look(appearance), root)
         # Its fonts are Windows 11's, in pixels: smaller the sharper the screen
         for name, font in (("Body", FONT_BODY), ("BodyStrong", FONT_STRONG), ("Caption", FONT_SMALL)):
