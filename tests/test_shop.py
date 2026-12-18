@@ -1,7 +1,5 @@
 """The webshop lookup, on the recorded answers of the shop's API."""
 
-import threading
-
 import pytest
 import requests
 
@@ -9,12 +7,11 @@ from conftest import FIXTURES
 from harness import CachedSession, CachedSessionWithoutSkus, _Response
 from label_miner import shop
 from label_miner.review import review_question
-from label_miner.shop import look_up_product
+from label_miner.shop import Shop
 
 
 def look_up(number, name="", part="", session=None):
-    session = session or CachedSession(FIXTURES / "shop")
-    return look_up_product(session, {}, threading.Lock(), number, name, part)
+    return Shop(session or CachedSession(FIXTURES / "shop")).look_up(number, name, part)
 
 
 def test_number_only_with_one_variant_fills_in_the_product():
@@ -24,8 +21,8 @@ def test_number_only_with_one_variant_fills_in_the_product():
     assert result.varenavn == "Oris sofabord, marmor emperador | Ø82"
     assert (result.price, result.compare_price) == ("2.699 kr", "")
     assert "/products/oris-sofabord-marmor-emperador-o82?variant=56390611075449" in result.url
-    assert [category for category, _ in warnings] == ["by_number"]
-    assert review_question(warnings)["title"] == "Er det den rigtige vare?"
+    assert [w.category for w in warnings] == ["by_number"]
+    assert review_question(warnings).title == "Er det den rigtige vare?"
 
 
 def test_the_number_is_the_variants_sku():
@@ -33,7 +30,7 @@ def test_the_number_is_the_variants_sku():
     number tells the colour even when the label's name doesn't."""
     result, warnings = look_up("103284")  # typed number alone
     assert result.varenavn == "Nord spisebordsstol Taupe"
-    assert [category for category, _ in warnings] == ["by_number"]
+    assert [w.category for w in warnings] == ["by_number"]
     result, warnings = look_up("103284", "Nord spisebordsstol")
     assert (result.varenavn, result.price, warnings) == ("Nord spisebordsstol Taupe", "899 kr", [])
     beige, _ = look_up("103485", "Curve spisebordsstol")
@@ -57,7 +54,7 @@ def test_name_that_disagrees_with_the_sku_variant_is_reviewed():
     result, warnings = look_up("100718", "Lissabon 2 personers sofa Rebel")
     assert warnings == []
     result, warnings = look_up("103284", "Nord spisebordsstol Himmelblå")
-    assert result.price == "" and [category for category, _ in warnings] == ["variant"]
+    assert result.price == "" and [w.category for w in warnings] == ["variant"]
     assert result.candidates[0].name == "Nord spisebordsstol Taupe"
 
 
@@ -66,28 +63,28 @@ def test_a_number_mistyped_as_another_colour_is_never_approved():
     so both are offered and neither is selected for the user."""
     result, warnings = look_up("103284", "Nord spisebordsstol Beige")
     assert result.varenavn == result.price == result.url == ""
-    assert [category for category, _ in warnings] == ["conflict"]
+    assert [w.category for w in warnings] == ["conflict"]
     first, second = result.candidates[:2]
     assert (first.name, first.likely, first.right_number) == ("Nord spisebordsstol Beige", False, first.sku)
     assert (second.name, second.likely, second.right_number) == ("Nord spisebordsstol Taupe", False, "")
-    assert "tastet forkert" not in warnings[0][1]
+    assert "tastet forkert" not in warnings[0].message
 
 
 def test_a_number_mistyped_as_another_product_suggests_the_right_one():
     result, warnings = look_up("106839", "Ground TV-stander Natur egetræ")
     first = result.candidates[0]
-    assert result.varenavn == "" and [category for category, _ in warnings] == ["conflict"]
+    assert result.varenavn == "" and [w.category for w in warnings] == ["conflict"]
     assert (first.name, first.likely, first.right_number) == (
         "Ground TV-stander Natur egetræ",
         True,
         "106836",
     )
-    assert "skal være 106836" in warnings[0][1]
+    assert "skal være 106836" in warnings[0].message
 
 
 def test_a_suppliers_number_is_not_called_mistyped():
     result, warnings = look_up("UE 45990201", "Carno spisebord, Ø120")
-    assert [category for category, _ in warnings] == ["by_name"]
+    assert [w.category for w in warnings] == ["by_name"]
     assert result.candidates[0].likely and result.candidates[0].right_number == ""
 
 
@@ -113,7 +110,7 @@ def test_a_number_is_only_found_as_a_whole_sku():
     for number in ("10328", "1032845", "103 284 1"):
         result, warnings = look_up(number)
         assert result.varenavn == "" and result.candidates == []
-        assert [category for category, _ in warnings] == ["not_found"]
+        assert [w.category for w in warnings] == ["not_found"]
     result, _ = look_up("ay  h000022202")  # case and spacing don't matter (SKU "AY H000022202")
     assert result.varenavn.startswith("Vega")
 
@@ -125,7 +122,7 @@ def test_a_name_alone_offers_the_variants_with_every_word():
         "Nord spisebordsstol Beige",
         "Nord spisebordsstol Taupe",
     ]
-    assert [category for category, _ in warnings] == ["by_name"]
+    assert [w.category for w in warnings] == ["by_name"]
     result, _ = look_up("", "Como puf")  # 20 colours: the five best are offered
     assert len(result.candidates) == 5
 
@@ -134,7 +131,7 @@ def test_number_only_part_of_an_item_gets_no_price():
     result, warnings = look_up("106854_1/2", part="1/2")
     assert result.varenavn and result.url
     assert result.price == result.compare_price == ""
-    assert [category for category, _ in warnings] == ["by_number"]
+    assert [w.category for w in warnings] == ["by_number"]
 
 
 def test_number_with_name_still_needs_every_word_of_the_name():
@@ -144,7 +141,7 @@ def test_number_with_name_still_needs_every_word_of_the_name():
     # colour is the user's to pick
     without_skus = CachedSessionWithoutSkus(FIXTURES / "shop")
     result, warnings = look_up("103284", "Nord spisebordsstol", session=without_skus)
-    assert result.price == "" and [category for category, _ in warnings] == ["by_name"]
+    assert result.price == "" and [w.category for w in warnings] == ["by_name"]
     assert len(result.candidates) == 2
 
 
@@ -164,8 +161,9 @@ class Refusing:
 def test_too_many_searches_says_so(name, status):
     result, warnings = look_up("103284", name, session=Refusing(status))
     assert result.candidates == [] and result.price == ""
-    [(category, message)] = warnings
-    assert category == "shop"
+    [warning] = warnings
+    category, message = warning.category, warning.message
+    assert category == "shop" and warning.fields == ("price",)
     assert "for mange søgninger" in message and "Vent et minut" in message
     assert f"HTTP {status}" in message
 
@@ -173,8 +171,8 @@ def test_too_many_searches_says_so(name, status):
 def test_a_refusal_gives_its_code_and_is_not_repeated():
     """The shop asked for the code if lookups are ever refused again."""
     session = Refusing(403)
-    _, [(category, message)] = look_up("103284", session=session)
-    assert category == "shop" and "HTTP 403" in message
+    _, [warning] = look_up("103284", session=session)
+    assert warning.category == "shop" and "HTTP 403" in warning.message
     assert session.requests == 1
 
 
@@ -183,8 +181,8 @@ def test_errors_answered_with_http_200_are_errors():
     that must not look like a product the shop doesn't have."""
     for code, tries in [("undefinedField", 1), ("THROTTLED", 1 + len(shop.RETRY_WAITS))]:
         session = Refusing(200, {"errors": [{"message": "No", "extensions": {"code": code}}]})
-        _, [(category, message)] = look_up("103284", session=session)
-        assert category == "shop" and code in message
+        _, [warning] = look_up("103284", session=session)
+        assert warning.category == "shop" and code in warning.message
         assert session.requests == tries
 
 
@@ -218,13 +216,14 @@ def test_the_same_label_is_only_searched_for_once_an_hour(monkeypatch):
     hours later still gets today's prices."""
     now = [1000.0]
     monkeypatch.setattr(shop.time, "monotonic", lambda: now[0])
-    session, cache, lock = CountingSession(), {}, threading.Lock()
-    look_up_product(session, cache, lock, "106854", "")
+    session = CountingSession()
+    the_shop = Shop(session)
+    the_shop.look_up("106854", "")
     now[0] += shop.ANSWER_MAX_AGE - 1
-    look_up_product(session, cache, lock, "106854", "")
+    the_shop.look_up("106854", "")
     assert len(session.asked) == 1
     now[0] += 2
-    look_up_product(session, cache, lock, "106854", "")
+    the_shop.look_up("106854", "")
     assert len(session.asked) == 2
 
 
@@ -233,16 +232,29 @@ def test_a_shop_that_does_not_answer_is_left_alone_for_a_minute(monkeypatch, fai
     """A blocked or offline shop isn't asked again for every label."""
     now = [1000.0]
     monkeypatch.setattr(shop.time, "monotonic", lambda: now[0])
-    session, cache, lock = CountingSession(failure), {}, threading.Lock()
+    session = CountingSession(failure)
+    the_shop = Shop(session)
     for number in ("106854", "103284", "100718"):
-        _, warnings = look_up_product(session, cache, lock, number, "")
-        assert [category for category, _ in warnings] == ["shop"]
+        _, warnings = the_shop.look_up(number, "")
+        assert [w.category for w in warnings] == ["shop"]
     tries = 1 + len(shop.RETRY_WAITS)  # asked again after each wait, then given up
     assert len(session.asked) == tries
     session.failure = None
     now[0] += shop.RETRY_AFTER + 1
-    result, _ = look_up_product(session, cache, lock, "106854", "")
+    result, _ = the_shop.look_up("106854", "")
     assert result.price and len(session.asked) == tries + 1
+
+
+def test_after_forget_failure_the_shop_is_asked_at_once():
+    """A button the user pressed, or the end of a batch, asks again at once."""
+    session = CountingSession(requests.ConnectionError("no internet"))
+    the_shop = Shop(session)
+    assert the_shop.look_up("106854", "")[0].failed
+    session.failure = None
+    assert the_shop.look_up("106854", "")[0].failed  # within RETRY_AFTER: not asked
+    the_shop.forget_failure()
+    result, warnings = the_shop.look_up("106854", "Oris sofabord, marmor emperador | Ø82")
+    assert result.price and warnings == []
 
 
 @pytest.mark.parametrize("failure", [429, 503, requests.Timeout("too slow")])
@@ -309,4 +321,4 @@ def test_a_product_without_a_page_on_the_webshop_is_left_out():
             return response
 
     result, warnings = look_up("106854", session=Hidden(FIXTURES / "shop"))
-    assert result.url == "" and [category for category, _ in warnings] == ["not_found"]
+    assert result.url == "" and [w.category for w in warnings] == ["not_found"]

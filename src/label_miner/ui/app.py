@@ -32,12 +32,12 @@ from ..batch import (
 )
 from ..choices import load_choices, remember_choice, save_choices
 from ..config import APP_VERSION, OCR_WORKERS, SUPPORTED_EXTENSIONS
-from ..ocr import create_ocr_engine, remove_temporary_files, save_temporary_png
-from ..pipeline import extract_label, look_up_again
-from ..records import Record
+from ..ocr import create_ocr_engine
+from ..pipeline import LabelReader
+from ..records import Record, photo_error
 from ..review import warning_messages
 from ..settings import load_settings
-from ..shop import forget_failure
+from ..shop import Shop
 from ..system import IS_MAC, open_file
 from ..util import debug_log
 from .dialogs import ask, tell
@@ -72,15 +72,14 @@ class LabelMinerApp:
         self.theme_applied = theme_applied
         self.files = []
         self.records = []
-        self.ocr_engine = None
-        self.http_session = requests.Session()
+        session = requests.Session()
         # Room for every OCR worker's webshop requests at once; requests'
         # default pool of 10 connections would quietly make them wait.
         adapter = HTTPAdapter(pool_maxsize=max(OCR_WORKERS * 2, 10))
-        self.http_session.mount("https://", adapter)
-        self.http_session.mount("http://", adapter)
-        self.price_cache = {}
-        self.price_cache_lock = threading.Lock()
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+        self.shop = Shop(session)
+        self.reader = None  # a LabelReader once the OCR models are loaded
         # Product photos for the review window's suggestion cards, by URL
         self.thumbnail_cache = {}
         self.processing = False
@@ -319,7 +318,7 @@ class LabelMinerApp:
     def load_ocr_engine(self):
         """Background thread: load the OCR models (takes a few seconds)."""
         try:
-            self.ocr_engine = create_ocr_engine()
+            self.reader = LabelReader(create_ocr_engine(), self.shop)
         except Exception as error:
             self.root.after(0, self._loading_failed, error)
             return
@@ -336,7 +335,7 @@ class LabelMinerApp:
 
     def _opened_with(self, *paths):
         """Mac: photos were dropped on the program's icon, or opened with it."""
-        if self.screen is self.boot_frame or self.ocr_engine is None:
+        if self.screen is self.boot_frame or self.reader is None:
             self.startup_paths += paths
         elif self.root.grab_current() is not None:
             return  # a question is waiting for its answer
@@ -501,7 +500,7 @@ class LabelMinerApp:
     # ---- Reading a batch ----------------------------------------------------
 
     def _start_processing(self):
-        if not self.files or self.ocr_engine is None or self.processing:
+        if not self.files or self.reader is None or self.processing:
             return
         self.processing = True
         self.records = []
@@ -532,20 +531,20 @@ class LabelMinerApp:
         can't stop the rest of the batch."""
         started_at = time.perf_counter()
         try:
-            record = extract_label(
-                self.ocr_engine,
-                path,
-                self.http_session,
-                self.price_cache,
-                self.price_cache_lock,
-                self.active_choices,
-                self.settings["shop_lookup"],
-                self.settings["stk_from_antal"],
-            )
+            record = self.reader.read(path, **self._read_options())
         except Exception as error:
-            record = Record(path, warnings=[("error", f"Behandling af billedet fejlede: {error}")])
+            record = Record(path, warnings=[photo_error(f"Behandling af billedet fejlede: {error}")])
         duration = time.perf_counter() - started_at
         return record, duration
+
+    def _read_options(self):
+        """How a photo is read, from the settings (see LabelReader.read). Read
+        on the worker threads: from the settings dict, never from the window."""
+        return {
+            "shop_lookup": self.settings["shop_lookup"],
+            "use_antal": self.settings["stk_from_antal"],
+            "choices": self.active_choices,
+        }
 
     @staticmethod
     def _debug_log_record(record, title):
@@ -606,12 +605,10 @@ class LabelMinerApp:
         if not failed:
             return
         self.root.after(0, self.status.set, "Søger igen efter de varer, hjemmesiden ikke svarede på…")
-        forget_failure(self.price_cache, self.price_cache_lock)
+        self.shop.forget_failure()
         for record in failed:
             label = replace(record.label)
-            reading = look_up_again(
-                record, self.http_session, self.price_cache, self.price_cache_lock, self.active_choices
-            )
+            reading = self.reader.look_up_again(record, self.active_choices)
             if reading.lookup_failed:
                 return  # still no answer: the rest would fail the same way
             self.root.after(0, self._take_second_lookup, record, label, reading)
@@ -878,29 +875,15 @@ class LabelMinerApp:
         main thread. The review counters (review_queue, review_total,
         review_pending) are only ever changed in _retry_finished, on the main
         thread, so two retries finishing at once can't race on them."""
-        temporary_paths = []
         try:
-            image_path = save_temporary_png(working_image, temporary_paths)
-            forget_failure(self.price_cache, self.price_cache_lock)
-            reading = extract_label(
-                self.ocr_engine,
-                image_path,
-                self.http_session,
-                self.price_cache,
-                self.price_cache_lock,
-                self.active_choices,
-                self.settings["shop_lookup"],
-                self.settings["stk_from_antal"],
-            )
+            self.shop.forget_failure()
+            reading = self.reader.read(record.path, working_image, **self._read_options())
             record.take_reading(reading)
             record.working_image = working_image
             self._debug_log_record(record, f"{record.path.name} RETRY")
         except Exception as error:
-            record.warnings = [("error", f"Billedet kunne ikke læses igen: {error}")]
-        try:
-            self.root.after(0, self._retry_finished, record, record.warnings)
-        finally:
-            remove_temporary_files(temporary_paths)
+            record.warnings = [photo_error(f"Billedet kunne ikke læses igen: {error}")]
+        self.root.after(0, self._retry_finished, record, record.warnings)
 
     def _retry_finished(self, record, warnings):
         """A rescan that still turns up warnings always goes back up for

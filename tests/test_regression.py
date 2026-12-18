@@ -9,8 +9,11 @@ from collections import Counter
 
 import pytest
 
-from conftest import fixture_photos
-from harness import score
+from conftest import FIXTURES, fixture_photos
+from harness import CachedOcrEngine, CachedSession, score
+from label_miner.ocr import load_label_photo
+from label_miner.pipeline import LabelReader
+from label_miner.shop import Shop
 
 
 @pytest.mark.parametrize("name", fixture_photos())
@@ -18,7 +21,7 @@ def test_photo(name, answers, pipeline_results):
     result = pipeline_results[name]
     verdict, problems = score(answers[name], result)
     expected = "AUTO ok" if answers[name]["expect"] == "auto" else "REVIEW ok"
-    assert verdict == expected, f"{verdict}: {problems or [m for _, m in result.warnings]}"
+    assert verdict == expected, f"{verdict}: {problems or [w.message for w in result.warnings]}"
     assert not problems, problems
 
 
@@ -30,7 +33,7 @@ def test_nothing_wrong_is_approved(answers, pipeline_results):
 def test_the_shop_answered_for_every_label(pipeline_results):
     """A lookup without a recorded answer is only a warning to the app; here
     it means the recordings are out of date (see harness.py)."""
-    failed = [m for r in pipeline_results.values() for category, m in r.warnings if category == "shop"]
+    failed = [w.message for r in pipeline_results.values() for w in r.warnings if w.category == "shop"]
     assert failed == []
 
 
@@ -50,7 +53,7 @@ def test_part_of_item_confirmed_by_the_shop(pipeline_results):
     assert confirmed.price == "OBS: delvis vare (1/2)"
     # The label says "rundt", which the shop's name doesn't
     unconfirmed = pipeline_results["24-9/IMG_0283.HEIC"]
-    assert "part" in {category for category, _ in unconfirmed.warnings}
+    assert "part" in {w.category for w in unconfirmed.warnings}
 
 
 def test_sideways_labels_are_read_upright(pipeline_results):
@@ -69,7 +72,7 @@ def test_review_reasons(pipeline_results):
     """The warning category decides which question the review window asks."""
 
     def categories(name):
-        return {category for category, _ in pipeline_results[name].warnings}
+        return {w.category for w in pipeline_results[name].warnings}
 
     assert "by_name" in categories("24-9/IMG_0275.HEIC")  # supplier code, found by its name
     assert "conflict" in categories("24-9/IMG_0302.HEIC")  # the number is another product
@@ -88,7 +91,7 @@ def test_both_label_designs_in_one_batch(answers, pipeline_results):
         assert {field: getattr(label, field) for field in fields} == {f: answer[f] for f in fields}, name
         assert result.design == answer["design"], name
         assert (label.antal != "") == (answer["design"] == "new"), name  # only the new design prints it
-        assert not [message for category, message in result.warnings if category in ("missing", "partial")]
+        assert not [w.message for w in result.warnings if w.category in ("missing", "partial")]
     assert pipeline_results["4-11/IMG_0983.JPG"].warnings == []  # the old design, approved as before
 
 
@@ -102,3 +105,16 @@ def test_new_design_without_colour_gets_the_variant_from_the_number(pipeline_res
     # Same name on both labels, two colours
     assert pipeline_results["4-11/IMG_1002.JPG"].label.varenavn.endswith("Amiya Beige")
     assert pipeline_results["4-11/IMG_1003.JPG"].label.varenavn.endswith("Amiya Brun")
+
+
+def test_a_photo_given_as_an_image_is_read_like_its_file(pipeline_results):
+    """ "Læs billedet igen" reads the photo as the review window shows it: an
+    image, not a file. Unedited, it reads exactly like the file - and the
+    record stays the photo's own."""
+    name = "24-9/IMG_0268.HEIC"
+    path = FIXTURES / "photos" / name
+    reader = LabelReader(CachedOcrEngine(FIXTURES / "ocr"), Shop(CachedSession(FIXTURES / "shop")))
+    record = reader.read(path, load_label_photo(path))
+    expected = pipeline_results[name]
+    assert record.path == path
+    assert (record.label, record.warnings, record.url) == (expected.label, expected.warnings, expected.url)

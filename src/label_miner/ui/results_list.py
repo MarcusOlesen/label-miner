@@ -13,7 +13,7 @@ def record_status(record) -> str:
     """ "ok", "warning" or "error": whether a label still needs checking."""
     if not record.warnings:
         return "ok"
-    return "error" if any(category == "error" for category, _ in record.warnings) else "warning"
+    return "error" if any(warning.category == "error" for warning in record.warnings) else "warning"
 
 
 def record_columns(record) -> tuple[str, str, str, str]:

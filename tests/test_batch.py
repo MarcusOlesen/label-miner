@@ -19,7 +19,7 @@ from label_miner.batch import (
     load_images_from_zip,
     unique_export_path,
 )
-from label_miner.records import Label, Record
+from label_miner.records import Label, Record, Warning
 
 
 def make_folder(base: Path, name: str, owner=None, age_hours: float = 0) -> Path:
@@ -105,7 +105,7 @@ def test_excel_rows_groups_photos_of_the_same_item():
         record("IMG_3.HEIC", "101338", "200102", "A"),
         # Unreadable photos are never merged, as they can't be told apart
         record("IMG_4.HEIC"),
-        record("IMG_5.HEIC", warnings=[("missing", "Kunne ikke læse standen")]),
+        record("IMG_5.HEIC", warnings=[Warning("missing", "Kunne ikke læse standen", ("stand",))]),
     ]
     rows = excel_rows(records, "24-9")
 

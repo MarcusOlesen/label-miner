@@ -33,6 +33,7 @@ import demo_sheet  # noqa: E402
 from capture import annotate, grab_window  # noqa: E402
 
 from label_miner.ocr import load_label_photo  # noqa: E402
+from label_miner.pipeline import LabelReader  # noqa: E402
 from label_miner.ui import app as app_module  # noqa: E402
 from label_miner.ui import dialogs, review_window, theme  # noqa: E402
 from label_miner.ui.theme import apply_theme  # noqa: E402
@@ -66,7 +67,9 @@ class Session:
         # person building the manual has chosen (see label_miner.settings)
         os.environ["APPDATA"] = tempfile.mkdtemp(prefix="label_miner_manual_settings_")
         engine = demo_data.ocr_engine()
-        app_module.LabelMinerApp.load_ocr_engine = lambda app: setattr(app, "ocr_engine", engine)
+        app_module.LabelMinerApp.load_ocr_engine = lambda app: setattr(
+            app, "reader", LabelReader(engine, app.shop)
+        )
         app_module.clean_up_old_extract_dirs = lambda *args: []  # leave %TEMP% alone
         for module in (dialogs, review_window):
             module.choose = lambda *args, **kwargs: 0  # every question: the first button
@@ -74,7 +77,7 @@ class Session:
 
         self.root = app_module.TkinterDnD.Tk() if app_module.TkinterDnD is not None else tk.Tk()
         self.app = app_module.LabelMinerApp(self.root, theme_applied=apply_theme(self.root))
-        self.app.http_session = demo_data.ReplaySession()
+        self.app.shop.session = demo_data.ReplaySession()
         self.scale = self.root.winfo_fpixels("1i") / 96
         self.root.geometry(f"{round(1000 * self.scale)}x{round(660 * self.scale)}+30+30")
         self.batch_dir = Path(tempfile.mkdtemp(prefix="label_miner_manual_")) / "24-9"

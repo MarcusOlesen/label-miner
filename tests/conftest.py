@@ -1,7 +1,6 @@
 import contextlib
 import json
 import os
-import threading
 import tkinter as tk
 from pathlib import Path
 
@@ -52,15 +51,11 @@ def answers() -> dict:
 def pipeline_results() -> dict:
     """Every fixture photo run through the real pipeline, with recorded OCR
     and webshop answers: {name: Record}."""
-    from label_miner.pipeline import extract_label
+    from label_miner.pipeline import LabelReader
+    from label_miner.shop import Shop
 
-    engine = CachedOcrEngine(FIXTURES / "ocr")
-    session = CachedSession(FIXTURES / "shop")
-    cache, lock = {}, threading.Lock()
-    return {
-        name: extract_label(engine, FIXTURES / "photos" / name, session, cache, lock)
-        for name in fixture_photos()
-    }
+    reader = LabelReader(CachedOcrEngine(FIXTURES / "ocr"), Shop(CachedSession(FIXTURES / "shop")))
+    return {name: reader.read(FIXTURES / "photos" / name) for name in fixture_photos()}
 
 
 @pytest.fixture
