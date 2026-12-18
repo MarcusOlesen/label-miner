@@ -107,7 +107,7 @@ class LabelMinerApp:
         self.rereading = 0  # photos being read again in the background
         self.shown_step = None  # see _show_next_step
 
-        self.status = tk.StringVar(value="Indlæser OCR-modellerne...")
+        self.status = tk.StringVar(value="Indlæser OCR-modellerne…")
         # Kept between runs (see settings.py and choices.py). The worker
         # threads read the settings from this dict, never from the window.
         self.settings = load_settings()
@@ -165,8 +165,8 @@ class LabelMinerApp:
             ttk.Label(
                 center,
                 text=(
-                    'Tip: kør "pip install sv-ttk" og genstart for det '
-                    "moderne udseende - det er ikke installeret lige nu."
+                    "Tip: kør »pip install sv-ttk«, og genstart for det "
+                    "moderne udseende – det er ikke installeret lige nu."
                 ),
                 style="Warning.TLabel",
                 wraplength=380,
@@ -369,7 +369,7 @@ class LabelMinerApp:
     def _retry_load_ocr_engine(self):
         self.boot_retry_button.pack_forget()
         self.boot_problem.pack_forget()
-        self.status.set("Indlæser OCR-modellerne...")
+        self.status.set("Indlæser OCR-modellerne…")
         self.boot_progress.start(50)
         threading.Thread(target=self.load_ocr_engine, daemon=True).start()
 
@@ -747,7 +747,7 @@ class LabelMinerApp:
             return
         record = self._pop_next_review_record()
         if record is None:
-            self.status.set("Ingen labels venter lige nu - de dukker op, når de er læst.")
+            self.status.set("Ingen labels venter lige nu – de dukker op, når de er læst.")
             return
         try:
             if self.review_window is None:
@@ -798,7 +798,7 @@ class LabelMinerApp:
         if not waiting:
             # Neither open nor queued: its "Prøv igen" is still reading it
             # (see retry_review); _retry_finished queues it again if needed.
-            self.status.set("Genlæser billedet i baggrunden - vent til det er færdigt.")
+            self.status.set("Læser billedet igen i baggrunden – vent, til det er færdigt.")
             return
         if (
             window is not None
@@ -844,7 +844,7 @@ class LabelMinerApp:
             # Its "Læs billedet igen" closed the editor and is still running
             # in the background (see _retry_finished) - the record isn't
             # settled yet; the row updates on its own once it is
-            self.status.set("Genlæser billedet i baggrunden - vent til det er færdigt.")
+            self.status.set("Læser billedet igen i baggrunden – vent, til det er færdigt.")
 
     def review_finished(self, record, updated_record):
         record.review_pending = False
@@ -858,7 +858,7 @@ class LabelMinerApp:
 
     def retry_review(self, record, working_image, standalone=False):
         self.rereading += 1
-        self.status.set("Læser billedet igen i baggrunden...")
+        self.status.set("Læser billedet igen i baggrunden…")
         self._show_next_step()
         # A retry launched from a standalone-reopened record (see
         # open_record) must never touch the live review popup - that record
@@ -896,7 +896,7 @@ class LabelMinerApp:
             record.working_image = working_image
             self._debug_log_record(record, f"{record.path.name} RETRY")
         except Exception as error:
-            record.warnings = [("error", f"Genlæsning fejlede: {error}")]
+            record.warnings = [("error", f"Billedet kunne ikke læses igen: {error}")]
         try:
             self.root.after(0, self._retry_finished, record, record.warnings)
         finally:

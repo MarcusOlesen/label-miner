@@ -179,7 +179,7 @@ class PhotoView(ttk.Frame):
                 20,
                 20,
                 anchor="nw",
-                text=f"Kunne ikke vise billede:\n{error}",
+                text=f"Kunne ikke vise billedet:\n{error}",
                 fill=palette(self).text,
             )
 

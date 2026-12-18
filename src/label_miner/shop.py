@@ -109,7 +109,7 @@ def _ask_once(session, query: str, variables: dict) -> dict:
     if status in (429, 430):
         raise ShopBusyError(
             f"hjemmesiden har fået for mange søgninger på kort tid (HTTP {status}). Vent et minut, "
-            'og tryk "Søg på hjemmesiden igen".'
+            "og tryk »Søg på hjemmesiden igen«."
         )
     if status >= 500:
         raise ShopBusyError(f"hjemmesiden svarer ikke lige nu (HTTP {status})")
@@ -361,7 +361,7 @@ def look_up_product(
         warnings.append(
             (
                 "part",
-                f"Delvis vare ({part}) - der sættes ingen pris. Tjek at labelen er læst rigtigt.",
+                f"Delvis vare ({part}) – der sættes ingen pris. Tjek, at labelen er læst rigtigt.",
             )
         )
     return result, warnings
@@ -435,11 +435,11 @@ def _look_up(
         return result, [
             (
                 "conflict",
-                f'Nummeret {item_number} hører til "{sku_variant.name}" på hjemmesiden, '
-                f'men labelen siger "{varenavn}". '
+                f"Nummeret {item_number} hører til »{sku_variant.name}« på hjemmesiden, "
+                f"men labelen siger »{varenavn}«. "
                 + (
                     f"Nummeret er nok tastet forkert og skal være {name_candidates[0].sku}. "
-                    "Tjek at den valgte vare er den rigtige."
+                    "Tjek, at den valgte vare er den rigtige."
                     if name_candidates[0].likely
                     else "Vælg den rigtige vare."
                 ),
@@ -447,7 +447,7 @@ def _look_up(
         ]
     if number_product is not None:
         result.candidates = number_candidates
-        return result, [("variant", "Navnet passer ikke præcist med hjemmesiden - vælg den rigtige vare")]
+        return result, [("variant", "Navnet passer ikke præcist med hjemmesiden – vælg den rigtige vare")]
     if name_candidates:
         result.candidates = name_candidates[:5]
         return result, [
@@ -459,9 +459,9 @@ def _look_up(
                     if name_candidates[0].right_number
                     else ""
                 )
-                + "Tjek at det er den rigtige."
+                + "Tjek, at det er den rigtige."
                 if item_number
-                else "Varen blev fundet via navnet. Tjek at det er den rigtige.",
+                else "Varen blev fundet via navnet. Tjek, at det er den rigtige.",
             )
         ]
     return result, [("not_found", "Varen blev ikke fundet på hjemmesiden")]
@@ -483,7 +483,7 @@ def _number_only(variant: Candidate, item_number: str, part: str) -> tuple[ShopR
         result.price = variant.price
         result.compare_price = variant.compare_price
     return result, [
-        ("by_number", f"Udfyldt ud fra nummeret {item_number} alene. Tjek at varen passer med labelen.")
+        ("by_number", f"Udfyldt ud fra nummeret {item_number} alene. Tjek, at varen passer med labelen.")
     ]
 
 

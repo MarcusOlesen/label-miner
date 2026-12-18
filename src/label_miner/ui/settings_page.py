@@ -20,7 +20,7 @@ HELP = {
         "Labels uden Antal (det gamle design) tæller altid som 1."
     ),
     "save_excel": (
-        "Når alle labels er gennemgået, gemmes resultatet som en Excel-fil, og filen gemmes "
+        "Når alle labels er gennemset, gemmes resultatet som en Excel-fil, og filen gemmes "
         "igen, hver gang du retter en label bagefter.\n\n"
         "Slået fra: der gemmes ingen fil. Brug »Kopiér resultat«, og sæt rækkerne ind i "
         "Google Sheets."
@@ -28,13 +28,13 @@ HELP = {
     "shop_lookup": (
         "Mens billederne læses, finder programmet hver labels vare på hjemmesiden og "
         "udfylder pris og link.\n\n"
-        "Slået fra: hjemmesiden bruges ikke. Labels læses kun, uden pris, og kommer kun til "
-        "gennemgang, hvis noget på selve labelen mangler. I gennemgangen kan du stadig trykke "
-        "»Søg på hjemmesiden igen«."
+        "Slået fra: hjemmesiden bruges ikke. Labels læses kun, uden pris, og skal kun "
+        "gennemses, hvis noget på selve labelen mangler. Når du gennemser en label, kan du "
+        "stadig trykke »Søg på hjemmesiden igen«."
     ),
     "remember_choices": (
         "Når du vælger en vare fra hjemmesiden til en label, husker programmet valget. Næste "
-        "gang en label med samme nummer og navn skal gennemgås, står varen øverst og er valgt "
+        "gang en label med samme nummer og navn skal gennemses, står varen øverst og er valgt "
         "på forhånd – du godkender stadig selv.\n\n"
         "Slået fra: intet huskes, og intet foreslås ud fra tidligere valg."
     ),

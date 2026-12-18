@@ -34,7 +34,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
         return {
             "title": "Billedet kunne ikke læses",
             "detail": by_category["error"][0]
-            + '\nTryk "Læs billedet igen", eller skriv felterne ud fra billedet.',
+            + "\nTryk »Læs billedet igen«, eller skriv felterne ud fra billedet.",
             "fields": list(MISSING_FIELD_NAMES),
             "others": others("error"),
             "severity": "error",
@@ -109,7 +109,7 @@ def review_question(warnings: list[Warning], part: str = "") -> dict | None:
         return {
             "title": "Vælg den rigtige vare",
             "detail": "Navn eller farve passer ikke præcist med hjemmesiden. "
-            "Vælg den vare der passer til labelen.",
+            "Vælg den vare, der passer til labelen.",
             "fields": [],
             "others": others("variant"),
             "severity": "warning",

@@ -101,9 +101,9 @@ class LabelDesign(ABC):
         if keywords_missing:
             warnings.append(("partial", self.keywords_message))
         if label.stand and label.stand not in VALID_STANDS:
-            warnings.append(("suspicious", f'Usædvanlig STAND på labelen: "{label.stand}"'))
+            warnings.append(("suspicious", f"Usædvanlig STAND på labelen: »{label.stand}«"))
         if label.mk_ordrenr and not VALID_ORDER_NUMBER_RE.fullmatch(label.mk_ordrenr):
-            warnings.append(("suspicious", f'Usædvanligt MK-ordrenummer: "{label.mk_ordrenr}"'))
+            warnings.append(("suspicious", f"Usædvanligt MK-ordrenummer: »{label.mk_ordrenr}«"))
         return warnings
 
 
@@ -184,7 +184,7 @@ class LeftAlignedDesign(LabelDesign):
     name = "new"
     fields = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "antal")
     keywords_message = (
-        "Fandt ikke ordene VARENR., ORDRE NR., Antal og Stand præcis én gang hver - "
+        "Fandt ikke ordene VARENR., ORDRE NR., Antal og Stand præcis én gang hver – "
         "er der mere end én label på billedet?"
     )
 
