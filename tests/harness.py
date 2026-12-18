@@ -1,6 +1,6 @@
 """Replaying OCR and webshop answers, and scoring a label against the answer key.
 
-The regression tests run the real ``extract_label`` pipeline, but with the two
+The regression tests run the real ``LabelReader`` pipeline, but with the two
 slow or external dependencies replaced by recordings:
 
 - ``CachedOcrEngine`` stands in for RapidOCR. Results are stored per image,
@@ -175,7 +175,7 @@ def _handle_of(url):
 
 
 def score(answer: dict, record) -> tuple[str, list[str]]:
-    """Compare one pipeline result (a Record, see extract_label) with the answer key.
+    """Compare one pipeline result (a Record, see LabelReader.read) with the answer key.
 
     Returns (verdict, problems). Verdicts:
       "WRONG"     approved automatically although something is wrong - must never happen

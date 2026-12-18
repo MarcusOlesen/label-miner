@@ -15,11 +15,13 @@ products offered as choices.
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import replace
 from threading import Lock
 
 import requests
 
+from .choices import remembered_choice
 from .config import APP_VERSION, SHOP_API_URL
 from .names import danish_search_text, name_tokens, token_coverage, words_for_number
 from .parsing import PART_SUFFIX_RE
@@ -29,6 +31,12 @@ from .util import debug_log
 # Warning categories that come from the webshop lookup. They are replaced as
 # a whole whenever the lookup runs again (e.g. after the user fixed a field).
 SHOP_WARNING_CATEGORIES = {"conflict", "by_name", "by_number", "variant", "not_found", "shop", "part"}
+
+
+def _shop_warning(message: str) -> Warning:
+    """The shop couldn't be asked, or didn't tell everything: the price is
+    then for the user to fill in."""
+    return Warning("shop", message, ("price",))
 
 
 def _format_shop_price(money: dict | None) -> str:
@@ -189,50 +197,6 @@ def _variant_candidates(product_title: str, product_url: str, variants: list[dic
     return candidates
 
 
-def _products(session, cache: dict, cache_lock: Lock, query: str, variables: dict) -> list[Product]:
-    """The products a query finds, best match first.
-
-    Answers are kept in ``cache`` for ANSWER_MAX_AGE. When the shop couldn't
-    be asked, that is remembered for RETRY_AFTER, and every lookup until then
-    fails the same way. cache_lock guards the cache dict, as several photos
-    are looked up at the same time (see OCR_WORKERS); it isn't held while
-    asking, so they don't wait for each other."""
-    key = (query, *variables.values())
-    with cache_lock:
-        answer = cache.get(key)
-        if answer is not None and time.monotonic() - answer[0] < ANSWER_MAX_AGE:
-            return answer[1]
-        failure = cache.get("failure")
-        if failure is not None and time.monotonic() - failure[0] < RETRY_AFTER:
-            raise failure[1]
-    try:
-        data = _ask(session, query, variables)
-        found = data["search"]["nodes"] if "search" in data else [data["product"]]
-        products = [_product(session, product_data) for product_data in found if product_data]
-    except Exception as error:
-        with cache_lock:
-            cache["failure"] = (time.monotonic(), error)
-        raise
-    products = [product for product in products if product is not None]
-    with cache_lock:
-        cache[key] = (time.monotonic(), products)
-        cache.pop("failure", None)
-    return products
-
-
-def forget_failure(cache: dict, cache_lock: Lock) -> None:
-    """Ask the shop at the next lookup even if it just failed (see
-    RETRY_AFTER): the user pressed a button for it, or the batch is done and
-    its failed lookups get another try."""
-    with cache_lock:
-        cache.pop("failure", None)
-
-
-def _search(session, cache: dict, cache_lock: Lock, text: str) -> list[Product]:
-    variables = {"text": text, "first": SEARCH_PRODUCTS}
-    return _products(session, cache, cache_lock, SEARCH_QUERY, variables)
-
-
 # ---- Matching ----------------------------------------------------------------
 
 
@@ -326,67 +290,159 @@ def format_combined_price(current_price: str, compare_price: str) -> str:
 # ---- Looking up a label ------------------------------------------------------
 
 
-def look_up_product(
-    session, cache: dict, cache_lock: Lock, mk_varenummer: str, varenavn: str, part: str = ""
-) -> tuple[ShopResult, list[Warning]]:
-    """Find the label's product on the webshop.
+class Shop:
+    """The webshop, as the app asks it: one per run, shared by the threads
+    that read photos at the same time (see OCR_WORKERS).
 
-    Fills in varenavn/price/url only when it is safe to do so without
-    anyone looking: the label's number is the SKU of a variant, and that
-    variant contains every word of the label's name. Only part of an item
-    (``part``, e.g. "1/2") gets its name and link that way but never a
-    price; a part that isn't confirmed like this also gets a "part"
-    warning. Everything else returns ``candidates`` for the user to choose
-    from, plus a warning that says what to check:
+    ``session`` is how it is asked: a requests.Session, or in the tests a
+    stand-in with recorded answers (see tests/harness.py) - anything with
+    requests' ``post``. Swap it to ask another way; the answers kept so far
+    stay. Answers are kept for ANSWER_MAX_AGE, so several photos of one item
+    make one search. When the shop couldn't be asked, every lookup fails the
+    same way for RETRY_AFTER, so a blocked or offline shop isn't asked again
+    for every label - until forget_failure."""
 
-    - the number isn't on the shop but the name is -> offered, to confirm
-      (the number is often a supplier code, e.g. "UE 45990201")
-    - the number points to a different product or variant than the name ->
-      both are offered, as the label's number may be mistyped (e.g. 106258 is
-      a Vetro table, but the label says Manhattan sofa)
-    - the number's variant doesn't have every word of the name (a word the
-      shop doesn't use, a typo) -> its product's variants are offered, that
-      one first
-    - neither is found -> nothing is offered
+    def __init__(self, session):
+        self.session = session
+        self._lock = Lock()  # guards _answers and _failure, never held while asking
+        self._answers = {}  # (query, *variables) -> (time.monotonic(), [Product])
+        self._failure = None  # (time.monotonic(), the error) after the shop couldn't be asked
 
-    With a number but no name (the user typed only the number in the
-    review window, or the name couldn't be read), the number's variant
-    fills in name, price and link, with a "by_number" warning so it is
-    never approved without someone looking.
+    def look_up(self, mk_varenummer: str, varenavn: str, part: str = "") -> tuple[ShopResult, list[Warning]]:
+        """Find the label's product on the webshop.
 
-    Warnings are (category, message) tuples, category one of
-    SHOP_WARNING_CATEGORIES."""
-    result, warnings = _look_up(session, cache, cache_lock, mk_varenummer, varenavn, part)
-    if part and not result.varenavn:
-        warnings.append(
-            (
-                "part",
-                f"Delvis vare ({part}) – der sættes ingen pris. Tjek, at labelen er læst rigtigt.",
+        Fills in varenavn/price/url only when it is safe to do so without
+        anyone looking: the label's number is the SKU of a variant, and that
+        variant contains every word of the label's name. Only part of an item
+        (``part``, e.g. "1/2") gets its name and link that way but never a
+        price; a part that isn't confirmed like this also gets a "part"
+        warning. Everything else returns ``candidates`` for the user to choose
+        from, plus a warning that says what to check:
+
+        - the number isn't on the shop but the name is -> offered, to confirm
+          (the number is often a supplier code, e.g. "UE 45990201")
+        - the number points to a different product or variant than the name ->
+          both are offered, as the label's number may be mistyped (e.g. 106258 is
+          a Vetro table, but the label says Manhattan sofa)
+        - the number's variant doesn't have every word of the name (a word the
+          shop doesn't use, a typo) -> its product's variants are offered, that
+          one first
+        - neither is found -> nothing is offered
+
+        With a number but no name (the user typed only the number in the
+        review window, or the name couldn't be read), the number's variant
+        fills in name, price and link, with a "by_number" warning so it is
+        never approved without someone looking.
+
+        The warnings' categories are SHOP_WARNING_CATEGORIES. The shop not
+        answering is a "shop" warning with ``failed`` set on the result,
+        never an exception."""
+        result, warnings = _look_up(self._search, mk_varenummer, varenavn, part)
+        if part and not result.varenavn:
+            warnings.append(
+                Warning(
+                    "part",
+                    f"Delvis vare ({part}) – der sættes ingen pris. Tjek, at labelen er læst rigtigt.",
+                    ("mk_varenummer", "varenavn"),
+                )
             )
-        )
-    return result, warnings
+        return result, warnings
+
+    def with_remembered_choice(
+        self, choices: dict | None, mk_varenummer: str, varenavn: str, candidates: list[Candidate]
+    ) -> list[Candidate]:
+        """The suggestions, with the product the user picked for this label
+        before (see choices.py) first - if there is one and the shop still has
+        it as it was. Only ever a suggestion: nothing is approved by it."""
+        choice = remembered_choice(choices, mk_varenummer, varenavn)
+        if choice is None:
+            return candidates
+        remembered = self._remembered_candidate(choice)
+        if remembered is None:
+            return candidates
+        for candidate in candidates:
+            if candidate.id == remembered.id:
+                remembered.right_number = candidate.right_number
+        return [remembered] + [candidate for candidate in candidates if candidate.id != remembered.id]
+
+    def forget_failure(self) -> None:
+        """Ask the shop at the next lookup even if it just failed (see
+        RETRY_AFTER): the user pressed a button for it, or the batch is done and
+        its failed lookups get another try."""
+        with self._lock:
+            self._failure = None
+
+    def _remembered_candidate(self, choice: dict) -> Candidate | None:
+        """A remembered choice as a suggestion, with today's price - or None
+        when the shop no longer has that variant, or it is now called
+        something else (the shop reorganised its products, so the old choice
+        may no longer be what the user picked)."""
+        handle = re.search(r"/products/([^?/]+)", choice["url"])
+        if handle is None:
+            return None
+        try:
+            products = self._products(PRODUCT_QUERY, {"handle": handle.group(1)})
+        except Exception:
+            return None
+        if not products:
+            return None
+        for candidate in products[0].candidates:
+            if candidate.id == choice["variant_id"]:
+                if name_tokens(candidate.name) != name_tokens(choice["name"]):
+                    return None
+                return replace(candidate, found_by="valgt før", chosen_before=choice["count"])
+        return None
+
+    def _search(self, text: str) -> list[Product]:
+        return self._products(SEARCH_QUERY, {"text": text, "first": SEARCH_PRODUCTS})
+
+    def _products(self, query: str, variables: dict) -> list[Product]:
+        """The products a query finds, best match first (see the class for
+        how answers and failures are kept)."""
+        key = (query, *variables.values())
+        with self._lock:
+            answer = self._answers.get(key)
+            if answer is not None and time.monotonic() - answer[0] < ANSWER_MAX_AGE:
+                return answer[1]
+            if self._failure is not None and time.monotonic() - self._failure[0] < RETRY_AFTER:
+                raise self._failure[1]
+        session = self.session
+        try:
+            data = _ask(session, query, variables)
+            found = data["search"]["nodes"] if "search" in data else [data["product"]]
+            products = [_product(session, product_data) for product_data in found if product_data]
+        except Exception as error:
+            with self._lock:
+                self._failure = (time.monotonic(), error)
+            raise
+        products = [product for product in products if product is not None]
+        with self._lock:
+            self._answers[key] = (time.monotonic(), products)
+            self._failure = None
+        return products
 
 
 def _look_up(
-    session, cache: dict, cache_lock: Lock, mk_varenummer: str, varenavn: str, part: str
+    search: Callable[[str], list[Product]], mk_varenummer: str, varenavn: str, part: str
 ) -> tuple[ShopResult, list[Warning]]:
+    """Shop.look_up, with ``search`` asking the shop for a text."""
     result = ShopResult()
     label_tokens = name_tokens(varenavn)
     item_number = PART_SUFFIX_RE.sub("", (mk_varenummer or "").strip())
     if not item_number and not label_tokens:
-        return result, [("shop", "Kan ikke søge på hjemmesiden uden varenummer eller varenavn")]
+        return result, [_shop_warning("Kan ikke søge på hjemmesiden uden varenummer eller varenavn")]
     number_product = sku_variant = None
     try:
         if item_number:
-            found = variant_with_sku(_search(session, cache, cache_lock, item_number), item_number)
+            found = variant_with_sku(search(item_number), item_number)
             number_product, sku_variant = found or (None, None)
         certain = sku_variant is not None and _name_agrees(label_tokens, number_product, sku_variant)
         # The name is only searched for when the number doesn't settle it
         name_products = []
         if label_tokens and not certain:
-            name_products = _search(session, cache, cache_lock, danish_search_text(label_tokens))
+            name_products = search(danish_search_text(label_tokens))
     except Exception as error:
-        return ShopResult(failed=True), [("shop", f"Kunne ikke søge på hjemmesiden: {error}")]
+        return ShopResult(failed=True), [_shop_warning(f"Kunne ikke søge på hjemmesiden: {error}")]
 
     if number_product is not None and not label_tokens:
         return _number_only(sku_variant, item_number, part)
@@ -401,7 +457,9 @@ def _look_up(
                 return result, []  # a part never gets a price
             result.price = sku_variant.price
             result.compare_price = sku_variant.compare_price
-            warnings = [] if sku_variant.price else [("shop", "Kunne ikke læse aktuel pris på hjemmesiden")]
+            warnings = (
+                [] if sku_variant.price else [_shop_warning("Kunne ikke læse aktuel pris på hjemmesiden")]
+            )
             return result, warnings
         # If it doesn't (an unknown word, a typo), it is still the first suggestion
         ranked_variants = _rank_by_name(number_product.candidates, label_tokens)
@@ -433,7 +491,7 @@ def _look_up(
     if number_product is not None and name_candidates:
         result.candidates = name_candidates[:3] + number_candidates[:3]
         return result, [
-            (
+            Warning(
                 "conflict",
                 f"Nummeret {item_number} hører til »{sku_variant.name}« på hjemmesiden, "
                 f"men labelen siger »{varenavn}«. "
@@ -443,15 +501,16 @@ def _look_up(
                     if name_candidates[0].likely
                     else "Vælg den rigtige vare."
                 ),
+                ("mk_varenummer", "varenavn"),
             )
         ]
     if number_product is not None:
         result.candidates = number_candidates
-        return result, [("variant", "Navnet er ikke helt som på hjemmesiden – vælg den rigtige vare")]
+        return result, [Warning("variant", "Navnet er ikke helt som på hjemmesiden – vælg den rigtige vare")]
     if name_candidates:
         result.candidates = name_candidates[:5]
         return result, [
-            (
+            Warning(
                 "by_name",
                 f"Nummeret {item_number} findes ikke på hjemmesiden, men varen blev fundet via navnet. "
                 + (
@@ -464,7 +523,7 @@ def _look_up(
                 else "Varen blev fundet via navnet. Tjek, at det er den rigtige.",
             )
         ]
-    return result, [("not_found", "Varen blev ikke fundet på hjemmesiden")]
+    return result, [Warning("not_found", "Varen blev ikke fundet på hjemmesiden", ("price",))]
 
 
 def _name_agrees(label_tokens: list[str], product: Product, variant: Candidate) -> bool:
@@ -483,27 +542,9 @@ def _number_only(variant: Candidate, item_number: str, part: str) -> tuple[ShopR
         result.price = variant.price
         result.compare_price = variant.compare_price
     return result, [
-        ("by_number", f"Udfyldt ud fra nummeret {item_number} alene. Tjek, at varen passer til labelen.")
+        Warning(
+            "by_number",
+            f"Udfyldt ud fra nummeret {item_number} alene. Tjek, at varen passer til labelen.",
+            ("varenavn",),
+        )
     ]
-
-
-def remembered_candidate(session, cache: dict, cache_lock: Lock, choice: dict) -> Candidate | None:
-    """A remembered choice (see choices.py) as a suggestion, with today's
-    price - or None when the shop no longer has that variant, or it is now
-    called something else (the shop reorganised its products, so the old
-    choice may no longer be what the user picked)."""
-    handle = re.search(r"/products/([^?/]+)", choice["url"])
-    if handle is None:
-        return None
-    try:
-        products = _products(session, cache, cache_lock, PRODUCT_QUERY, {"handle": handle.group(1)})
-    except Exception:
-        return None
-    if not products:
-        return None
-    for candidate in products[0].candidates:
-        if candidate.id == choice["variant_id"]:
-            if name_tokens(candidate.name) != name_tokens(choice["name"]):
-                return None
-            return replace(candidate, found_by="valgt før", chosen_before=choice["count"])
-    return None

@@ -9,7 +9,6 @@ does with those photos.
 import functools
 import json
 import sys
-import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,8 +52,9 @@ def answers() -> dict:
 def pipeline_results() -> dict:
     """Every fixture photo run through the real pipeline: {name: Record}
     (see label_miner.records)."""
-    from label_miner.pipeline import extract_label
+    from label_miner.pipeline import LabelReader
+    from label_miner.shop import Shop
 
     ocr, session = ocr_engine(), CachedSession(FIXTURES / "shop")
-    cache, lock = {}, threading.Lock()
-    return {name: extract_label(ocr, PHOTOS / name, session, cache, lock) for name in answers()}
+    reader = LabelReader(ocr, Shop(session))
+    return {name: reader.read(PHOTOS / name) for name in answers()}

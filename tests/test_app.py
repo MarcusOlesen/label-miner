@@ -8,7 +8,6 @@ alive at the same time mix up their images.
 import queue
 import shutil
 import sys
-import threading
 import time
 import tkinter as tk
 from pathlib import Path
@@ -19,8 +18,9 @@ import pytest
 from conftest import FIXTURES
 from harness import CachedOcrEngine, CachedSession
 from label_miner.choices import load_choices
-from label_miner.pipeline import extract_label
+from label_miner.pipeline import LabelReader
 from label_miner.settings import load_settings
+from label_miner.shop import Shop
 
 pytestmark = pytest.mark.gui
 
@@ -58,7 +58,9 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
 
     engine = CachedOcrEngine(FIXTURES / "ocr")
     monkeypatch.setattr(
-        app_module.LabelMinerApp, "load_ocr_engine", lambda self: setattr(self, "ocr_engine", engine)
+        app_module.LabelMinerApp,
+        "load_ocr_engine",
+        lambda self: setattr(self, "reader", LabelReader(engine, self.shop)),
     )
     monkeypatch.setattr(app_module, "clean_up_old_extract_dirs", lambda *args: [])  # leave %TEMP% alone
     # pytest's own arguments (e.g. tests/test_app.py) would be taken for dropped photos
@@ -69,7 +71,7 @@ def test_a_whole_batch(tmp_path, monkeypatch, dialogs):
         pytest.skip(f"no display: {error}")
     try:
         app = app_module.LabelMinerApp(root)
-        app.http_session = CachedSession(FIXTURES / "shop")
+        app.shop.session = CachedSession(FIXTURES / "shop")
         app.ocr_engine_ready()
         settings = app.open_settings()  # the ⚙ button: a page of the main window, not a popup
         root.update()
@@ -224,23 +226,14 @@ def batch_read_offline():
     app.status = SimpleNamespace(set=lambda text: None)
     app.rows = {}
     app.upsert_result_row = lambda record: app.rows.update({record.path.name: list(record.warnings)})
-    app.price_cache, app.price_cache_lock = {}, threading.Lock()
     app.settings, app.choices = {"remember_choices": False}, {}
-    app.http_session = Offline()
-    app.records = [
-        extract_label(
-            CachedOcrEngine(FIXTURES / "ocr"),
-            FIXTURES / "photos" / name,
-            app.http_session,
-            app.price_cache,
-            app.price_cache_lock,
-        )
-        for name in READ_OFFLINE
-    ]
+    app.shop = Shop(Offline())
+    app.reader = LabelReader(CachedOcrEngine(FIXTURES / "ocr"), app.shop)
+    app.records = [app.reader.read(FIXTURES / "photos" / name) for name in READ_OFFLINE]
     app.review_queue = queue.Queue()
     app.review_total, app.review_completed = len(app.records), 0
     for record in app.records:
-        assert record.lookup_failed and [category for category, _ in record.warnings] == ["shop"]
+        assert record.lookup_failed and [w.category for w in record.warnings] == ["shop"]
         record.review_pending = True
         app.review_queue.put(record)
     return app
@@ -250,12 +243,12 @@ def test_failed_lookups_get_another_try_when_the_batch_is_read(batch_read_offlin
     app = batch_read_offline
     certain, question, opened = app.records
     app.review_queue.queue.remove(opened)  # the user is looking at it
-    app.http_session = CachedSession(FIXTURES / "shop")
+    app.shop.session = CachedSession(FIXTURES / "shop")
     app._look_up_failed_again()
 
     assert certain.warnings == [] and not certain.review_pending
     assert certain.label.varenavn.startswith("Oris sofabord") and certain.price == "2.699 kr"
-    assert "conflict" in {category for category, _ in question.warnings}
+    assert "conflict" in {w.category for w in question.warnings}
     assert question.review_pending and question.candidates
     assert opened.lookup_failed and opened.price == ""  # not changed under the user
     assert list(app.review_queue.queue) == [question]
@@ -265,7 +258,7 @@ def test_failed_lookups_get_another_try_when_the_batch_is_read(batch_read_offlin
 
 def test_a_shop_that_still_does_not_answer_is_asked_only_once_more(batch_read_offline):
     app = batch_read_offline
-    app.http_session = Offline()
+    app.shop.session = Offline()
     app._look_up_failed_again()
-    assert app.http_session.attempts == 1
+    assert app.shop.session.attempts == 1
     assert app.review_queue.qsize() == 3 and app.rows == {}

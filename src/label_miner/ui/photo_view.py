@@ -40,7 +40,7 @@ class PhotoView(ttk.Frame):
         self.image_bounds = None
         self.rotation_angle = 0.0
         # The label's area as fractions of the photo (found during OCR,
-        # see extract_label) - shown zoomed in on by default
+        # see LabelReader.read) - shown zoomed in on by default
         self.zoom_box = None
         self.zoomed = False
         # The image as shown, made screen-sized once (see _preview_source),
@@ -166,7 +166,7 @@ class PhotoView(ttk.Frame):
                 # how the photo actually looks.
                 corrected = ImageOps.exif_transpose(opened)
                 self.original_image = corrected.convert("RGB")
-            # A sideways label was read turned upright (see extract_label) -
+            # A sideways label was read turned upright (see LabelReader.read) -
             # show it that way, which is also what label_box refers to
             turn = self.record.photo_turn
             if turn:

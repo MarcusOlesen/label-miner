@@ -8,9 +8,8 @@ from urllib.parse import quote
 
 from ..config import SHOP_URL
 from ..parsing import PART_SUFFIX_RE, VALID_STANDS, WHITESPACE_RE, item_part, part_note
-from ..pipeline import with_remembered_choice
-from ..review import review_question
-from ..shop import SHOP_WARNING_CATEGORIES, forget_failure, format_combined_price, look_up_product
+from ..review import Question, review_question
+from ..shop import SHOP_WARNING_CATEGORIES, format_combined_price
 from ..system import IS_MAC
 from .dialogs import ask, choose, tell
 from .photo_view import PhotoView
@@ -180,7 +179,7 @@ class ReviewWindow:
             self.wrapping_labels.append(label)
 
         self.cards = ProductCards(
-            self.content, self.select_candidate, self.app.http_session, self.app.thumbnail_cache
+            self.content, self.select_candidate, self.app.shop.session, self.app.thumbnail_cache
         )
         self.cards.grid(row=1, column=0, sticky="ew", pady=(16, 0))
 
@@ -351,24 +350,20 @@ class ReviewWindow:
     def _show_question(self, warnings):
         question = review_question(warnings, self.record.label.part if self.record is not None else "")
         if question is None:
-            question = {
-                "title": "Ingen problemer fundet",
-                "detail": "Ret felterne, hvis noget er forkert.",
-                "others": [],
-                "fields": [],
-                "severity": "ok",
-            }
-        color = getattr(self.colors, question["severity"])
+            question = Question(
+                "Ingen problemer fundet", "Ret felterne, hvis noget er forkert.", severity="ok"
+            )
+        color = getattr(self.colors, question.severity)
         self.question_bar.configure(background=color)
-        self.question_title.configure(text=question["title"], foreground=color)
-        self.question_detail.configure(text=question["detail"])
-        if question["others"]:
-            self.question_others.configure(text="Også: " + " · ".join(question["others"]))
+        self.question_title.configure(text=question.title, foreground=color)
+        self.question_detail.configure(text=question.detail)
+        if question.others:
+            self.question_others.configure(text="Også: " + " · ".join(question.others))
             self.question_others.grid()
         else:
             self.question_others.grid_remove()
-        self._mark_fields(question["fields"])
-        return question["fields"]
+        self._mark_fields(question.fields)
+        return question.fields
 
     @property
     def candidates(self):
@@ -459,24 +454,16 @@ class ReviewWindow:
         ).start()
 
     def _refresh_price_in_background(self, target_record, fields):
-        forget_failure(self.app.price_cache, self.app.price_cache_lock)
-        shop_result, shop_warnings = look_up_product(
-            self.app.http_session,
-            self.app.price_cache,
-            self.app.price_cache_lock,
+        shop = self.app.shop
+        shop.forget_failure()
+        shop_result, shop_warnings = shop.look_up(
             fields["mk_varenummer"],
             fields["varenavn"],
             item_part(fields["mk_varenummer"], fields["varenavn"]),
         )
         if shop_warnings:
-            shop_result.candidates = with_remembered_choice(
-                self.app.http_session,
-                self.app.price_cache,
-                self.app.price_cache_lock,
-                self.app.active_choices,
-                fields["mk_varenummer"],
-                fields["varenavn"],
-                shop_result.candidates,
+            shop_result.candidates = shop.with_remembered_choice(
+                self.app.active_choices, fields["mk_varenummer"], fields["varenavn"], shop_result.candidates
             )
         self.window.after(0, self._apply_price_refresh, target_record, fields, shop_result, shop_warnings)
 
@@ -491,11 +478,11 @@ class ReviewWindow:
         self.price_refresh_in_progress = False
         self.price_refresh_button.configure(state="normal", text=self.SEARCH_BUTTON_TEXT)
 
-        categories = {category for category, _ in shop_warnings}
+        categories = {warning.category for warning in shop_warnings}
         if "shop" in categories and not shop_result.varenavn:
             # The search itself failed (e.g. too many searches): what was
             # typed and what was found before stays as it is
-            message = next(message for category, message in shop_warnings if category == "shop")
+            message = next(warning.message for warning in shop_warnings if warning.category == "shop")
             self.price_refresh_status.configure(text=message, style="Warning.TLabel")
             return
 
@@ -511,11 +498,11 @@ class ReviewWindow:
             # the user typed - but not the previous product's price
             self._set_price(price)
         self.searched = shop_result
-        label_warnings = [w for w in target_record.warnings if w[0] not in SHOP_WARNING_CATEGORIES]
+        label_warnings = [w for w in target_record.warnings if w.category not in SHOP_WARNING_CATEGORIES]
         self._show_question(label_warnings + shop_warnings)
         self._show_candidates(shop_result.candidates)
         if "shop" in categories:  # found, but e.g. without a price
-            message = next(message for category, message in shop_warnings if category == "shop")
+            message = next(warning.message for warning in shop_warnings if warning.category == "shop")
             self.price_refresh_status.configure(text=message, style="Warning.TLabel")
         elif "by_number" in categories:
             self.price_refresh_status.configure(

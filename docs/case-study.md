@@ -93,7 +93,7 @@ number). It also learned the OCR slips that are safe to undo (`090` → `Ø90`).
 ## Matching the webshop without guessing
 
 A price is only filled in when it is certain. That means **one exact variant, found via the label's
-number, that contains every word of the label's name** (`shop.look_up_product`).
+number, that contains every word of the label's name** (`shop.Shop.look_up`).
 
 Two findings shaped this:
 

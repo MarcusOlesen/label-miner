@@ -7,7 +7,6 @@ using the layout of the label's design (see designs.py).
 """
 
 import os
-import tempfile
 from pathlib import Path
 
 from pi_heif import register_heif_opener
@@ -27,7 +26,6 @@ from .geometry import (
     upright_angle,
 )
 from .parsing import LABEL_NUMBER_RE, OUTLET_RE, STAND_RE, WHITESPACE_RE
-from .util import debug_log
 
 # iPhone photos are HEIC; this teaches Pillow to open them.
 register_heif_opener()
@@ -68,29 +66,16 @@ def load_label_photo(image_path: Path) -> Image.Image:
     upright here - the same way the review window shows it.
     """
     with Image.open(image_path) as opened:
-        image = ImageOps.exif_transpose(opened).convert("RGB")
+        return ocr_ready(ImageOps.exif_transpose(opened))
+
+
+def ocr_ready(image: Image.Image) -> Image.Image:
+    """A copy of an upright photo as the OCR reads it: RGB, no larger than
+    MAX_IMAGE_SIDE. Also for a photo the user turned or cropped in the
+    review window ("Læs billedet igen")."""
+    image = image.convert("RGB")
     image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
     return image
-
-
-def save_temporary_png(image: Image.Image, temporary_paths: list[Path]) -> Path:
-    """Save the image as a new temporary PNG and add its path to
-    temporary_paths; see remove_temporary_files. A "Prøv igen" passes the
-    edited photo to extract_label this way."""
-    handle, name = tempfile.mkstemp(suffix=".png")
-    os.close(handle)
-    temporary_path = Path(name)
-    temporary_paths.append(temporary_path)
-    image.save(temporary_path, format="PNG")
-    return temporary_path
-
-
-def remove_temporary_files(temporary_paths: list[Path]) -> None:
-    for temporary_path in temporary_paths:
-        try:
-            os.unlink(temporary_path)
-        except OSError as error:
-            debug_log(f"Could not delete temporary file {temporary_path}: {error}")
 
 
 def read_text_blocks(engine, image: Image.Image) -> list[TextBlock]:
@@ -178,7 +163,7 @@ def label_blocks_in_reading_order(blocks: list[TextBlock]) -> tuple[list[TextBlo
     quarter turn was the wrong way round.
 
     RapidOCR reads sideways text less reliably, though ("90x90" as
-    "06×06"), so extract_label re-reads a sideways photo turned upright
+    "06×06"), so LabelReader.read re-reads a sideways photo turned upright
     (see ``turn``).
 
     Falls back to all blocks in RapidOCR's order when the design's anchor
