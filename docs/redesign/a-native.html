@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label Miner · Retning A: Hjemme</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+/* Direction A, "Hjemme": the computer's own look. System font, system-like
+   greys, one accent. Density of a desktop utility. */
+.a {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 14px/20px var(--font);
+  color: var(--text);
+  background: var(--bg);
+}
+:root[data-platform="mac"] .a { font-size: 13px; line-height: 18px; }
+.a .titlebar { background: var(--chrome); color: var(--text-2); border-bottom: 1px solid var(--border); }
+.a-app { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.a-toolbar { flex: none; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--chrome); border-bottom: 1px solid var(--border); }
+.a-title { font-weight: 600; font-size: 16px; }
+.a-sub { color: var(--text-2); }
+.a .spacer { flex: 1; }
+.a .ic { flex: none; }
+
+.a-btn {
+  font: inherit; display: inline-flex; align-items: center; gap: 8px;
+  height: 32px; padding: 0 12px; border-radius: 6px; cursor: default;
+  background: var(--surface); color: var(--text); border: 1px solid var(--control);
+}
+.a-btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.a-btn.big { height: 40px; padding: 0 24px; font-size: 15px; }
+.a-btn.icon { width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--text-2); }
+.a-btn:focus-visible, .a-card:focus-visible, .a-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.a kbd { font: 11px/1 var(--font); padding: 2px 5px; border-radius: 4px; border: 1px solid currentColor; opacity: .8; }
+
+/* start */
+.a-start { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px; }
+.a-resume { width: 560px; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: var(--accent-tint); color: var(--text); }
+.a-resume .ic { color: var(--accent-text); }
+.a-resume div { flex: 1; display: flex; flex-direction: column; }
+.a-resume span { color: var(--text-2); }
+.a-drop { width: 560px; height: 320px; border: 2px dashed var(--control); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.a-drop .ic { color: var(--text-3); margin-bottom: 8px; }
+.a-drop h1 { font-size: 24px; line-height: 32px; margin: 0; font-weight: 600; }
+.a-drop p { margin: 0 0 16px; color: var(--text-2); }
+.a-foot { color: var(--text-3); margin: 0; display: flex; align-items: center; gap: 8px; }
+.a-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--text-2); }
+
+/* reading */
+.a-read { flex: 1; overflow: hidden; padding: 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+.a-progress h2 { font-size: 20px; line-height: 28px; margin: 0; font-weight: 600; }
+.a-progress .row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.a-progress .row span { color: var(--text-2); }
+.a-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
+.a-bar i { display: block; height: 100%; background: var(--accent); }
+.a-tally { display: flex; gap: 24px; margin-top: 12px; color: var(--text-2); }
+.a-tally span { display: inline-flex; align-items: center; gap: 6px; }
+.a-tally .ok { color: var(--ok); }
+.a-tally .warn { color: var(--warn); }
+.a-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 16px; }
+.a-thumb { display: flex; flex-direction: column; gap: 6px; }
+.a-thumb .pic { position: relative; aspect-ratio: 4/3; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
+.a-thumb .badge { position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: var(--bg); }
+.a-thumb .badge.ok { color: var(--ok); }
+.a-thumb .badge.check { color: var(--warn); }
+.a-thumb.queued .pic { opacity: .35; }
+.a-thumb.reading .pic::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 6px; }
+.a-thumb small { color: var(--text-2); font-size: 12px; line-height: 16px; }
+
+/* review */
+.a-review { flex: 1; min-height: 0; display: grid; grid-template-columns: 224px 1fr 384px; }
+.a-side { background: var(--sidebar); border-right: 1px solid var(--border); padding: 12px 8px; overflow: hidden; }
+.a-side h4 { margin: 12px 8px 4px; font-size: 11px; line-height: 16px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); font-weight: 600; }
+.a-item { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; padding: 6px 8px; border-radius: 6px; align-items: center; }
+.a-item .pic { grid-row: span 2; width: 40px; height: 30px; border-radius: 4px; overflow: hidden; }
+.a-item b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-item span { font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-item[aria-current] { background: var(--accent); color: var(--on-accent); }
+.a-item[aria-current] span { color: var(--on-accent); }
+.a-photo { position: relative; background: var(--photo-bg); overflow: hidden; }
+.a-photo .tools { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(28,28,30,.78); backdrop-filter: blur(12px); color: #f2f2f7; }
+.a-photo .tools button { white-space: nowrap; font: inherit; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.a-photo .tools .sep { width: 1px; margin: 6px 2px; background: rgba(255,255,255,.25); }
+.a-photo .hint { position: absolute; left: 16px; top: 12px; font-size: 12px; color: #e5e5ea; background: rgba(28,28,30,.6); padding: 2px 8px; border-radius: 4px; }
+.a-detail { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.a-scroll { flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.a-question { display: grid; grid-template-columns: 20px 1fr; gap: 4px 10px; padding: 12px; border-radius: 8px; background: var(--warn-tint); }
+.a-question .ic { color: var(--warn-icon); margin-top: 1px; }
+.a-question b { font-size: 15px; }
+.a-question p { grid-column: 2; margin: 0; color: var(--text); font-size: 13px; line-height: 18px; }
+.a-label { font-weight: 600; margin: 0 0 6px; display: flex; justify-content: space-between; }
+.a-label span { font-weight: 400; color: var(--text-3); font-size: 12px; }
+.a-search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--control); background: var(--bg); color: var(--text-3); margin-bottom: 8px; }
+.a-search span { color: var(--text); }
+.a-cards { display: flex; flex-direction: column; gap: 6px; }
+.a-card { display: grid; grid-template-columns: 20px 48px 1fr 20px; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
+.a-card .num { font-size: 12px; color: var(--text-3); text-align: center; }
+.a-card .img { width: 48px; height: 48px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+.a-card b { font-weight: 500; display: block; }
+.a-card small { color: var(--text-2); font-size: 12px; line-height: 16px; }
+.a-card .tick { color: var(--accent-text); }
+.a-card[aria-checked="true"] { border: 2px solid var(--accent); padding: 7px; background: var(--accent-tint); }
+.a-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.a-field { display: flex; flex-direction: column; gap: 4px; }
+.a-field.wide { grid-column: span 2; }
+.a-field label { font-size: 12px; line-height: 16px; color: var(--text-2); display: flex; gap: 4px; align-items: center; }
+.a-field input { font: inherit; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--control); background: var(--bg); color: var(--text); }
+.a-field.marked label { color: var(--warn); font-weight: 600; }
+.a-field.marked input { border: 2px solid var(--warn-icon); padding: 0 7px; }
+.a-footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--chrome); }
+.a-footer .pos { color: var(--text-2); }
+
+/* done */
+.a-done { flex: 1; min-height: 0; padding: 24px 32px; display: flex; flex-direction: column; gap: 16px; }
+.a-saved { display: flex; align-items: center; gap: 16px; }
+.a-saved .mark { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; background: var(--ok-tint); color: var(--ok); }
+.a-saved h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
+.a-saved p { margin: 0; color: var(--text-2); }
+.a-saved .actions { margin-left: auto; display: flex; gap: 8px; }
+.a-notice { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: var(--warn-tint); }
+.a-notice .ic { color: var(--warn-icon); }
+.a-notice a { color: var(--accent-text); font-weight: 600; margin-left: auto; text-decoration: none; }
+.a-table { flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+.a-table table { width: 100%; border-collapse: collapse; }
+.a-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-2); padding: 8px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border); }
+.a-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.a-table td.name { white-space: normal; }
+.a-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.a-table tr.skipped td.note { color: var(--warn); }
+.a-table tr.skipped td:first-child { box-shadow: inset 3px 0 var(--warn-icon); }
+.a-table td.note .ic { vertical-align: -5px; margin-right: 4px; }
+.a-meta { color: var(--text-3); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="docbar">
+  <span class="name">Label Miner · retninger</span>
+  <nav><a href="index.html">Oversigt</a><a href="a-native.html" aria-current="page">A · Hjemme</a><a href="b-label.html">B · Labelen</a><a href="c-spotlight.html">C · Lyset</a></nav>
+  <span class="spacer"></span>
+  <span class="seg" role="group" aria-label="Udseende"><button data-theme-choice="system">System</button><button data-theme-choice="light">Lys</button><button data-theme-choice="dark">Mørk</button></span>
+  <span class="seg" role="group" aria-label="Platform"><button data-platform-choice="mac">Mac</button><button data-platform-choice="win">Windows</button></span>
+</div>
+
+<main class="doc">
+  <p class="lede">Retning A</p>
+  <h1>Hjemme: looks like the computer it runs on</h1>
+  <p class="thesis">A quiet utility. The system's own font, greys and accent, a sidebar like Finder or Explorer, standard controls. The app disappears into the platform; the label photo and the question are the only things with presence.</p>
+  <div class="pillars">
+    <div><b>Remembered by</b>Nothing loud, on purpose: it feels like it came with the computer. Familiar to anyone who has used Finder, Photos or Explorer.</div>
+    <div><b>Review layout</b>Sidebar with the queue (where am I, what is left), the photo in the middle, the question, cards and fields on the right.</div>
+    <div><b>Trade-off</b>Least risk and least to learn, but the least character. Native-looking controls drawn in HTML must be kept in step with two platforms.</div>
+  </div>
+
+  <section class="screen"><header><h3>1 · Start</h3><p>Drop photos, a zip or a folder, or choose them. The OCR models load meanwhile. An unfinished batch can be resumed.</p></header><div class="stage" id="s-start"></div></section>
+  <section class="screen"><header><h3>2 · Læser</h3><p>Progress, a running tally, thumbnails filling in. "Begynd at tjekke" is ready as soon as one label waits.</p></header><div class="stage" id="s-read"></div></section>
+  <section class="screen"><header><h3>3 · Tjek</h3><p>One label. The question, the webshop's candidates (1–9), the fields with the ones in question marked. Enter approves.</p></header><div class="stage" id="s-review"></div></section>
+  <section class="screen"><header><h3>4 · Færdig</h3><p>The Excel file is saved; the rows are shown exactly as in the file, merged per item with STK.</p></header><div class="stage" id="s-done"></div></section>
+
+  <section id="tokens"></section>
+</main>
+
+<script>
+window.DIRECTION = {
+  tokenNote: "System font (SF Pro on a Mac, Segoe UI Variable on Windows), cool greys, one accent blue. In the app the accent can follow the computer's own accent colour (CSS AccentColor), with this blue as the fallback.",
+  colors: [
+    { name: "bg", role: "Window and content", light: "#ffffff", dark: "#1e1f22" },
+    { name: "chrome", role: "Toolbar, footer", light: "#f6f7f8", dark: "#26272b" },
+    { name: "sidebar", role: "Sidebar, table head", light: "#f1f2f4", dark: "#242529" },
+    { name: "surface", role: "Buttons", light: "#ffffff", dark: "#303236" },
+    { name: "surface-2", role: "Placeholders", light: "#eceef1", dark: "#2b2d31" },
+    { name: "border", role: "Dividers (decorative)", light: "#dcdfe3", dark: "#3a3d43" },
+    { name: "control", role: "Edge of fields and buttons", light: "#8a9099", dark: "#7c828b" },
+    { name: "text", role: "Primary text", light: "#1c1c1e", dark: "#f2f3f5" },
+    { name: "text-2", role: "Secondary text", light: "#545861", dark: "#b4b8bf" },
+    { name: "text-3", role: "Tertiary text", light: "#666b74", dark: "#979ca4" },
+    { name: "accent", role: "Primary button, selection", light: "#0a63ce", dark: "#1f6fd8" },
+    { name: "on-accent", role: "Text on accent", light: "#ffffff", dark: "#ffffff" },
+    { name: "accent-text", role: "Links, ticks", light: "#0a5cc0", dark: "#7ab4ff" },
+    { name: "accent-tint", role: "Selected card, resume card", light: "#e8f0fc", dark: "#14223a" },
+    { name: "warn", role: "\"Skal tjekkes\" text", light: "#8a5000", dark: "#f2b65c" },
+    { name: "warn-icon", role: "Warning icon, marked field edge", light: "#b86e00", dark: "#e3a03c" },
+    { name: "warn-tint", role: "Question box", light: "#fff3dc", dark: "#3a2c14" },
+    { name: "ok", role: "\"Klar\", saved", light: "#1d7a35", dark: "#6dcb86" },
+    { name: "ok-tint", role: "Saved mark", light: "#e5f4e9", dark: "#18341f" },
+    { name: "photo-bg", role: "Behind the photo", light: "#d9dce0", dark: "#141517" },
+  ],
+  pairs: [
+    { what: "Body text", fg: "text", bg: "bg", min: 4.5 },
+    { what: "Secondary text", fg: "text-2", bg: "bg", min: 4.5 },
+    { what: "Tertiary text", fg: "text-3", bg: "bg", min: 4.5 },
+    { what: "Secondary text in sidebar", fg: "text-2", bg: "sidebar", min: 4.5 },
+    { what: "Primary button label", fg: "on-accent", bg: "accent", min: 4.5 },
+    { what: "Link", fg: "accent-text", bg: "bg", min: 4.5 },
+    { what: "Text in selected card", fg: "text", bg: "accent-tint", min: 4.5 },
+    { what: "\"Skal tjekkes\"", fg: "warn", bg: "bg", min: 4.5 },
+    { what: "Question text", fg: "text", bg: "warn-tint", min: 4.5 },
+    { what: "Warning icon in question", fg: "warn-icon", bg: "warn-tint", min: 3 },
+    { what: "Marked field edge", fg: "warn-icon", bg: "bg", min: 3 },
+    { what: "\"Klar\"", fg: "ok", bg: "bg", min: 4.5 },
+    { what: "Field edge", fg: "control", bg: "bg", min: 3 },
+    { what: "Selected card edge", fg: "accent", bg: "accent-tint", min: 3 },
+  ],
+  type: [
+    { name: "Display", size: 24, line: 32, weight: 600, sample: "Træk billeder hertil" },
+    { name: "Title", size: 20, line: 28, weight: 600, sample: "Excel-filen er gemt" },
+    { name: "Heading", size: 15, line: 20, weight: 600, sample: "Nummer og navn passer ikke sammen" },
+    { name: "Body", size: 14, line: 20, weight: 400, font: "13/18 on a Mac", sample: "Vetro sofabord, glas | 120x60 Klar" },
+    { name: "Small", size: 12, line: 16, weight: 400, sample: "fundet via nummer · 1.849 kr" },
+  ],
+  spacing: [4, 8, 12, 16, 24, 32, 48],
+  spacingNote: "Radius 6 px on controls, 8 on cards and panels, 12 on the drop area. Controls 32 px high (desktop default 28, minimum 20). Two weights: 400 and 600.",
+};
+
+function render() {
+  const { photo, product, thumb, titlebar, icon, DATA } = LM;
+  const win = (title, body) => `<div class="window a">${titlebar(title)}<div class="a-app">${body}</div></div>`;
+
+  document.getElementById("s-start").innerHTML = win("Label Miner", `
+    <div class="a-toolbar"><span class="a-title">Label Miner</span><span class="spacer"></span>
+      <button class="a-btn icon" aria-label="Indstillinger">${icon("gear")}</button></div>
+    <div class="a-start">
+      <div class="a-resume">${icon("resume")}<div><b>Fortsæt med 23-9</b><span>3 labels mangler at blive tjekket · gemt i går kl. 15.42</span></div><button class="a-btn">Fortsæt</button></div>
+      <div class="a-drop">${icon("photos", 48)}
+        <h1>Træk billeder hertil</h1>
+        <p>Billeder, ZIP-filer eller en mappe fra Google Drev</p>
+        <button class="a-btn primary big">Vælg billeder…</button>
+      </div>
+      <p class="a-foot"><span class="a-spinner"></span>Gør klar til at læse…</p>
+    </div>`);
+
+  const badge = { ok: icon("checkCircle"), check: icon("warn") };
+  document.getElementById("s-read").innerHTML = win(DATA.batch, `
+    <div class="a-toolbar"><span class="a-title">${DATA.batch}</span><span class="a-sub">${DATA.photos} billeder</span><span class="spacer"></span>
+      <button class="a-btn primary">Begynd at tjekke (3)</button></div>
+    <div class="a-read">
+      <section class="a-progress" aria-live="polite">
+        <div class="row"><h2>Læser billeder</h2><span>9 af 14 · ca. 40 sekunder tilbage</span></div>
+        <div class="a-bar" role="progressbar" aria-valuenow="9" aria-valuemax="14"><i style="width:64%"></i></div>
+        <div class="a-tally"><span class="ok">${icon("checkCircle")}6 klar</span><span class="warn">${icon("warn")}3 skal tjekkes</span><span>5 venter</span></div>
+      </section>
+      <div class="a-grid">${DATA.thumbs.map((t, i) => `
+        <div class="a-thumb ${t.s}"><div class="pic">${thumb(i)}${badge[t.s] ? `<span class="badge ${t.s}">${badge[t.s]}</span>` : ""}</div>
+        <small>IMG_0${270 + i * 3}.HEIC</small></div>`).join("")}</div>
+    </div>`);
+
+  const q = DATA.queue;
+  const item = (x, i, current) => `<div class="a-item" ${current ? 'aria-current="true"' : ""}><span class="pic">${thumb(i * 2)}</span><b>${x.name}</b><span>${x.q}</span></div>`;
+  document.getElementById("s-review").innerHTML = win(DATA.batch, `
+    <div class="a-review">
+      <aside class="a-side" aria-label="Labels">
+        <h4>Skal tjekkes · 6</h4>
+        ${q.filter((x) => x.state !== "skipped").map((x, i) => item(x, i, x.state === "now")).join("")}
+        <h4>Sprunget over · 1</h4>
+        ${item(q[4], 4)}
+        <h4>Godkendt · 7</h4>
+      </aside>
+      <div class="a-photo">${photo({ zoom: true })}
+        <span class="hint">Træk på billedet for at beskære</span>
+        <div class="tools"><button aria-label="Drej til venstre">${icon("rotL")}</button><button aria-label="Drej til højre">${icon("rotR")}</button><span class="sep"></span><button>${icon("expand")}Hele billedet</button><span class="sep"></span><button aria-label="Flere værktøjer">${icon("more")}</button></div>
+      </div>
+      <div class="a-detail">
+        <div class="a-scroll">
+          <div class="a-question" role="status">${icon("warn")}<b>${DATA.question.title}</b><p>${DATA.question.detail}</p></div>
+          <div>
+            <p class="a-label">Hvilken vare er det? <span>Tryk 1–3</span></p>
+            <div class="a-search">${icon("search", 16)}<span>Manhattan chaiselong</span></div>
+            <div class="a-cards" role="radiogroup" aria-label="Vare">${DATA.cards.map((c, i) => `
+              <div class="a-card" role="radio" tabindex="0" aria-checked="${!!c.picked}"><span class="num">${i + 1}</span><span class="img">${product(c.kind)}</span>
+                <span><b>${c.name}</b><small>${c.price}${c.was ? ` (${c.was})` : ""} · ${c.how}</small></span><span class="tick">${c.picked ? icon("check") : ""}</span></div>`).join("")}</div>
+          </div>
+          <div>
+            <p class="a-label">Labelen</p>
+            <div class="a-fields">
+              <div class="a-field marked"><label>${icon("warn", 14)}Varenummer</label><input value="${DATA.fields.nr}"></div>
+              <div class="a-field"><label>Ordrenummer</label><input value="${DATA.fields.order}"></div>
+              <div class="a-field wide marked"><label>${icon("warn", 14)}Varenavn</label><input value="${DATA.fields.name}"></div>
+              <div class="a-field"><label>Stand</label><input value="${DATA.fields.stand}"></div>
+              <div class="a-field"><label>Pris / kommentar</label><input value="${DATA.fields.price}"></div>
+            </div>
+          </div>
+        </div>
+        <div class="a-footer"><span class="pos">1 af 7</span><span class="spacer"></span><button class="a-btn">Spring over</button><button class="a-btn primary">Godkend <kbd>⏎</kbd></button></div>
+      </div>
+    </div>`);
+
+  document.getElementById("s-done").innerHTML = win(DATA.batch, `
+    <div class="a-toolbar"><span class="a-title">${DATA.batch}</span><span class="a-sub">${DATA.photos} billeder</span><span class="spacer"></span>
+      <button class="a-btn">Læs flere billeder…</button></div>
+    <div class="a-done">
+      <div class="a-saved"><span class="mark">${icon("check", 28)}</span>
+        <div><h2>Excel-filen er gemt</h2><p>24-9 Label Miner.xlsx i Overførsler</p></div>
+        <div class="actions"><button class="a-btn">${icon("folder", 16)}Vis i mappe</button><button class="a-btn">${icon("copy", 16)}Kopiér til Google Sheets</button><button class="a-btn primary">Åbn Excel-filen</button></div></div>
+      <div class="a-notice">${icon("warn")}<span>1 label er sprunget over. Den står i filen med en kommentar.</span><a href="#">Tjek den nu</a></div>
+      <div class="a-table"><table>
+        <thead><tr><th>Varenavn</th><th>Varenr.</th><th>Ordrenr.</th><th>Stand</th><th class="num">Stk.</th><th>Pris / kommentar</th></tr></thead>
+        <tbody>${DATA.rows.map((r) => `<tr class="${r.skipped ? "skipped" : ""}"><td class="name">${r.name}</td><td>${r.nr}</td><td>${r.order}</td><td>${r.stand}</td><td class="num">${r.stk}</td>
+          <td class="note">${r.skipped ? icon("warn") : ""}${r.note}</td></tr>`).join("")}</tbody></table></div>
+      <span class="a-meta">9 rækker fra 14 billeder · Klik på en række for at rette den. Filen gemmes igen, når du godkender.</span>
+    </div>`);
+}
+</script>
+<script src="shared.js"></script>
+</body>
+</html>

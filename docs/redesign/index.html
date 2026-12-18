@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label Miner · ny brugerflade</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+.flow { display: flex; align-items: stretch; gap: 8px; margin: 16px 0 0; flex-wrap: wrap; }
+.flow div { flex: 1; min-width: 180px; background: var(--doc-panel); border: 1px solid var(--doc-line); border-radius: 10px; padding: 12px 16px; font-size: 14px; }
+.flow b { display: block; font-size: 16px; margin-bottom: 4px; }
+.flow .arrow { flex: none; min-width: 0; background: none; border: 0; padding: 0; display: grid; place-items: center; color: var(--doc-muted); font-size: 20px; }
+.changes { columns: 2; column-gap: 32px; padding-left: 20px; font-size: 14px; }
+.changes li { break-inside: avoid; margin-bottom: 8px; }
+.dirs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 16px; }
+.dir { background: var(--doc-panel); border: 1px solid var(--doc-line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.dir img { display: block; width: 100%; aspect-ratio: 1170 / 770; object-fit: cover; border-bottom: 1px solid var(--doc-line); }
+.dir .img-dark { display: none; }
+:root[data-mode="dark"] .dir .img-light { display: none; }
+:root[data-mode="dark"] .dir .img-dark { display: block; }
+.dir div { padding: 16px; font-size: 14px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.dir h3 { font-size: 18px; margin: 0; }
+.dir p { margin: 0; }
+.dir .muted { color: var(--doc-muted); }
+.dir a.open { margin-top: auto; font-weight: 600; }
+.tech { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--doc-panel); border-radius: 10px; overflow: hidden; }
+.tech th, .tech td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--doc-line); vertical-align: top; }
+.tech th { color: var(--doc-muted); font-weight: 600; }
+.tech tr.pick td { font-weight: 600; }
+.ask { background: var(--doc-panel); border: 2px solid var(--doc-accent); border-radius: 12px; padding: 16px 24px; margin-top: 16px; }
+.ask ol { margin: 8px 0 0; }
+@media (max-width: 900px) { .dirs { grid-template-columns: 1fr; } .changes { columns: 1; } }
+</style>
+</head>
+<body>
+<div class="docbar">
+  <span class="name">Label Miner · retninger</span>
+  <nav><a href="index.html" aria-current="page">Oversigt</a><a href="a-native.html">A · Hjemme</a><a href="b-label.html">B · Labelen</a><a href="c-spotlight.html">C · Lyset</a></nav>
+  <span class="spacer"></span>
+  <span class="seg" role="group" aria-label="Udseende"><button data-theme-choice="system">System</button><button data-theme-choice="light">Lys</button><button data-theme-choice="dark">Mørk</button></span>
+</div>
+
+<main class="doc">
+  <p class="lede">Draft, 18 December 2026 · branch <code>claude/frontend-redesign</code></p>
+  <h1>Label Miner, designed again</h1>
+  <p class="thesis">Shop staff who aren't technical, in Danish. One job: photos of price labels in, a checked Excel file out. The app only asks about the labels it isn't sure of, and never approves a wrong one by itself.</p>
+
+  <h2>The flow: one window, four states</h2>
+  <div class="flow">
+    <div><b>1 · Start</b>Drop photos, zips or a folder, or choose them. Resume an unfinished batch.</div><div class="arrow">→</div>
+    <div><b>2 · Læser</b>Progress and a tally. "Begynd at tjekke" as soon as one label waits; reading goes on behind.</div><div class="arrow">→</div>
+    <div><b>3 · Tjek</b>Only the uncertain labels, one at a time: one question, numbered answers, the doubtful fields marked. Enter approves.</div><div class="arrow">→</div>
+    <div><b>4 · Færdig</b>The file is saved. The rows as they stand in it; click one to correct it.</div>
+  </div>
+
+  <h2>Cut, merged and added</h2>
+  <p class="lede">Compared with version 3.3. The full table, the keyboard map and what the front end needs from the core are in <a href="concept.md">concept.md</a>.</p>
+  <ul class="changes">
+    <li><b>Merged:</b> the separate review window becomes a state of the one window.</li>
+    <li><b>Moved:</b> the table of photos leaves the reading screen; Færdig shows the <i>Excel rows</i> (merged, with STK) instead.</li>
+    <li><b>Merged:</b> "Søg på hjemmesiden igen", "Genindlæs pris" and "Åbn hjemmeside" become one search field over the answers, and a link on each answer. A search never changes the label by itself.</li>
+    <li><b>Merged:</b> the photo's five buttons become tools on the photo; "Læs igen" appears only after the photo is turned or cropped.</li>
+    <li><b>Moved:</b> settings to a settings window (⌘, / Ctrl+,), off the start screen.</li>
+    <li><b>Cut:</b> "Lyst eller mørkt"; the app follows the computer.</li>
+    <li><b>Proposed cut:</b> "Gem Excel-filen automatisk"; the file is always saved and copying is always offered. Your call.</li>
+    <li><b>Cut:</b> the "Skift label?" dialog; unsaved edits stay as a draft for that label.</li>
+    <li><b>Added:</b> a closed window no longer loses the batch; reopening offers to continue.</li>
+    <li><b>Added:</b> several zips or folders make one batch.</li>
+    <li><b>Never added:</b> "Godkend alle", or approving by picking an answer. One label, one Godkend.</li>
+  </ul>
+
+  <h2>Three visual directions</h2>
+  <p class="lede">Each page has the four screens in light and dark (switch at the top), a Mac or Windows title bar, and its tokens with contrast computed from the same values. The drawn photos are stand-ins; no real label photos are used.</p>
+  <div class="dirs">
+    <article class="dir"><a href="a-native.html"><img class="img-light" src="img/a-review-light.webp" alt="Retning A, tjek-skærmen i lyst udseende"><img class="img-dark" src="img/a-review-dark.webp" alt="Retning A, tjek-skærmen i mørkt udseende"></a>
+      <div><h3>A · Hjemme</h3><p>Looks like the computer it runs on: system font and accent, a sidebar with the queue, standard controls.</p>
+      <p class="muted">Least to learn and least risk; the least character.</p><a class="open" href="a-native.html">Open direction A →</a></div></article>
+    <article class="dir"><a href="b-label.html"><img class="img-light" src="img/b-review-light.webp" alt="Retning B, tjek-skærmen i lyst udseende"><img class="img-dark" src="img/b-review-dark.webp" alt="Retning B, tjek-skærmen i mørkt udseende"></a>
+      <div><h3>B · Labelen</h3><p>What the app read is a typeset label next to the photo, corrected where it stands. Type made to tell 1 from l and 0 from O.</p>
+      <p class="muted">The most specific to this product; needs a bundled font and a label layout per design.</p><a class="open" href="b-label.html">Open direction B →</a></div></article>
+    <article class="dir"><a href="c-spotlight.html"><img class="img-light" src="img/c-review-light.webp" alt="Retning C, tjek-skærmen i lyst udseende"><img class="img-dark" src="img/c-review-dark.webp" alt="Retning C, tjek-skærmen i mørkt udseende"></a>
+      <div><h3>C · Lyset</h3><p>After Poul Henningsen: light on the label in the photo, calm around it. One lamp colour for attention and the next step; big targets.</p>
+      <p class="muted">The calmest, good on a small or touch laptop; shows less at once.</p><a class="open" href="c-spotlight.html">Open direction C →</a></div></article>
+  </div>
+
+  <h2>Technology</h2>
+  <p class="lede">The full comparison, risks and set-up are in <a href="technology.md">technology.md</a>.</p>
+  <table class="tech">
+    <thead><tr><th></th><th>Size vs. today</th><th>Screen readers</th><th>Native feel</th><th>Effort</th><th>Calls the core</th></tr></thead>
+    <tbody>
+      <tr class="pick"><td>pywebview + HTML/CSS/JS (recommended)</td><td>About the same (estimate)</td><td>Good</td><td>Good: native window, menus, dialogs</td><td>Medium</td><td>In process, JS → Python</td></tr>
+      <tr><td>PySide6 (Qt)</td><td>+60–100 MB (estimate)</td><td>Good for standard widgets</td><td>Best for standard controls</td><td>Medium-high</td><td>In process</td></tr>
+      <tr><td>Tauri + Python sidecar</td><td>Shell +5–10 MB</td><td>Good</td><td>Very good</td><td>High: Rust, npm, IPC</td><td>JSON to a second process</td></tr>
+      <tr><td>Electron + Python sidecar</td><td>+90–110 MB</td><td>Good</td><td>Fair</td><td>High</td><td>JSON to a second process</td></tr>
+      <tr><td>Stay on Tk</td><td>Same</td><td>None in Python's Tk today</td><td>Fair</td><td>Low</td><td>In process</td></tr>
+    </tbody>
+  </table>
+
+  <div class="ask">
+    <b>Two choices before the prototype is built:</b>
+    <ol><li>Which direction: A, B, C, or a mix (for example B's label inside C's calm)?</li>
+    <li>Which technology: pywebview as recommended, or another?</li></ol>
+  </div>
+</main>
+<script src="shared.js"></script>
+</body>
+</html>

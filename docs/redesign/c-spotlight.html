@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label Miner · Retning C: Lyset</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+/* Direction C, "Lyset": after Poul Henningsen, light directed at what
+   matters and no glare elsewhere. The photo is dimmed except the label; one
+   warm lamp colour marks where your attention and your next action are.
+   Larger type and targets: one decision per screen, made calmly. */
+.c {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 16px/24px var(--font);
+  color: var(--text);
+  background: var(--bg);
+}
+.c .titlebar { background: var(--chrome); color: var(--text-2); }
+.c-app { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.c .spacer { flex: 1; }
+.c .ic { flex: none; }
+.c-btn {
+  font: inherit; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 44px; padding: 0 20px; border-radius: 12px;
+  background: var(--raised); color: var(--text); border: 1px solid var(--control);
+}
+.c-btn.lamp { background: var(--lamp); color: var(--on-lamp); border-color: var(--lamp); box-shadow: 0 0 0 6px var(--lamp-glow); }
+.c-btn.big { height: 56px; font-size: 18px; padding: 0 32px; }
+.c-btn.text { background: transparent; border-color: transparent; color: var(--text-2); }
+.c-btn.icon { width: 44px; padding: 0; background: transparent; border-color: transparent; color: var(--text-2); }
+.c kbd { font: 600 12px/1 var(--font); padding: 3px 6px; border-radius: 6px; border: 1.5px solid currentColor; opacity: .85; }
+.c-top { flex: none; height: 64px; display: flex; align-items: center; gap: 16px; padding: 0 24px; }
+.c-top .name { font-weight: 600; font-size: 18px; }
+.c-top .sub { color: var(--text-2); }
+
+/* start */
+.c-start { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 32px; padding-bottom: 48px;
+  background: radial-gradient(ellipse 520px 340px at 50% 46%, var(--lamp-tint), transparent 70%); }
+.c-start h1 { font-size: 36px; line-height: 44px; font-weight: 600; margin: 0; text-align: center; }
+.c-start p { margin: 8px 0 0; color: var(--text-2); text-align: center; font-size: 18px; line-height: 28px; }
+.c-drop { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.c-drop .ic { color: var(--lamp-text); }
+.c-resume { display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.c-resume b { font-weight: 600; }
+.c-resume span { color: var(--text-2); }
+.c-ready { color: var(--text-3); font-size: 14px; }
+
+/* reading */
+.c-read { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 16px 24px 32px; gap: 24px; }
+.c-read h2 { font-size: 30px; line-height: 36px; font-weight: 600; margin: 0; }
+.c-read .detail { color: var(--text-2); font-size: 18px; line-height: 28px; margin: -16px 0 0; }
+.c-read .detail b { color: var(--lamp-text); font-weight: 600; }
+.c-strip { flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; gap: 16px; overflow: hidden; padding: 16px 0; }
+.c-frame { flex: none; height: 45%; aspect-ratio: 4/3; border-radius: 12px; overflow: hidden; position: relative; opacity: .45; }
+.c-frame.now { height: 100%; opacity: 1; box-shadow: 0 0 0 2px var(--lamp), 0 0 48px var(--lamp-glow); }
+.c-frame.near { height: 62%; opacity: .7; }
+.c-frame .mark { position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--bg); }
+.c-frame .mark.ok { color: var(--ok); }
+.c-frame .mark.check { color: var(--lamp-text); }
+.c-segs { width: 100%; display: flex; gap: 4px; }
+.c-segs i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
+.c-segs i.ok { background: var(--ok); }
+.c-segs i.check { background: var(--lamp); }
+.c-segs i.now { background: var(--text); }
+
+/* review */
+.c-progress { flex: none; display: flex; align-items: center; gap: 16px; padding: 12px 24px; }
+.c-progress .c-segs { flex: 1; }
+.c-progress .c-segs i { height: 8px; }
+.c-progress .c-segs i.done { background: var(--ok); }
+.c-progress .c-segs i.late { background: var(--late); }
+.c-progress span { color: var(--text-2); white-space: nowrap; }
+.c-review { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 480px; }
+.c-photo { position: relative; background: var(--photo-bg); }
+.c-photo .tools { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 16px; background: rgba(18,20,22,.72); backdrop-filter: blur(12px); }
+.c-photo .tools button { width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: #f4f5f6; display: grid; place-items: center; }
+.c-photo .caption { position: absolute; left: 24px; bottom: 20px; color: #e6e8ea; font-size: 14px; background: rgba(18,20,22,.6); padding: 4px 10px; border-radius: 8px; }
+.c-panel { display: flex; flex-direction: column; min-height: 0; padding: 16px 24px 0; gap: 16px; overflow: hidden; }
+.c-q h2 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0 0 8px; }
+.c-q p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 20px; }
+.c-cards { display: flex; flex-direction: column; gap: 8px; }
+.c-cards h3 { font-size: 16px; margin: 0; font-weight: 600; display: flex; justify-content: space-between; }
+.c-cards h3 button { font: inherit; font-weight: 400; font-size: 14px; color: var(--text-2); background: none; border: 0; display: inline-flex; gap: 6px; align-items: center; }
+.c-card { display: grid; grid-template-columns: 36px 48px 1fr; gap: 12px; align-items: center; padding: 6px 12px 6px 6px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.c-card .key { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; font-weight: 600; background: var(--raised); color: var(--text-2); justify-self: center; }
+.c-card .img { width: 48px; height: 48px; border-radius: 8px; overflow: hidden; }
+.c-card b { display: block; font-weight: 600; font-size: 15px; line-height: 20px; }
+.c-card small { color: var(--text-2); font-size: 14px; line-height: 20px; }
+.c-card[aria-checked="true"] { background: var(--lamp-tint); border: 2px solid var(--lamp); padding: 5px 11px 5px 5px; }
+.c-card[aria-checked="true"] .key { background: var(--lamp); color: var(--on-lamp); }
+.c-fields { display: grid; grid-template-columns: 1.4fr 1fr .6fr; gap: 8px 12px; }
+.c-field { display: flex; flex-direction: column; gap: 4px; }
+.c-field.wide { grid-column: span 3; }
+.c-field label { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.c-field input { width: 100%; min-width: 0; font: inherit; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--control); background: var(--surface); color: var(--text); }
+.c-field.marked label { color: var(--lamp-text); font-weight: 600; }
+.c-field.marked input { border: 2px solid var(--lamp); padding: 0 11px; }
+.c-act { flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 0 20px; margin-top: auto; }
+.c-act .c-btn.lamp { flex: 1; }
+
+/* done */
+.c-done { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 48px 0; gap: 24px; overflow: hidden; }
+.c-saved { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+  background: radial-gradient(ellipse 320px 120px at 50% 40%, var(--lamp-tint), transparent 75%); padding: 8px 64px; }
+.c-saved .mark { width: 56px; height: 56px; border-radius: 28px; display: grid; place-items: center; background: var(--ok); color: var(--bg); }
+.c-saved h2 { font-size: 30px; line-height: 36px; font-weight: 600; margin: 8px 0 0; }
+.c-saved p { margin: 0; color: var(--text-2); }
+.c-saved .actions { display: flex; gap: 12px; margin-top: 16px; }
+.c-rows { width: 100%; max-width: 860px; display: flex; flex-direction: column; gap: 8px; }
+.c-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 10px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.c-row b { font-weight: 600; }
+.c-row span { grid-column: 1; color: var(--text-2); font-size: 14px; line-height: 20px; }
+.c-row .price { grid-column: 2; grid-row: 1 / span 2; align-self: center; text-align: right; font-variant-numeric: tabular-nums; }
+.c-row.late { border: 2px solid var(--late); padding: 9px 15px; }
+.c-row.late .price { color: var(--late-text); font-weight: 600; display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="docbar">
+  <span class="name">Label Miner · retninger</span>
+  <nav><a href="index.html">Oversigt</a><a href="a-native.html">A · Hjemme</a><a href="b-label.html">B · Labelen</a><a href="c-spotlight.html" aria-current="page">C · Lyset</a></nav>
+  <span class="spacer"></span>
+  <span class="seg" role="group" aria-label="Udseende"><button data-theme-choice="system">System</button><button data-theme-choice="light">Lys</button><button data-theme-choice="dark">Mørk</button></span>
+  <span class="seg" role="group" aria-label="Platform"><button data-platform-choice="mac">Mac</button><button data-platform-choice="win">Windows</button></span>
+</div>
+
+<main class="doc">
+  <p class="lede">Retning C</p>
+  <h1>Lyset: light on the label, calm around it</h1>
+  <p class="thesis">After Poul Henningsen: light directed at what you need, no glare anywhere else. The photo is dimmed except the label. One warm lamp colour marks where your attention and your next action are. Bigger type and bigger targets; one decision per screen.</p>
+  <div class="pillars">
+    <div><b>Remembered by</b>The spotlight on the label in the photo, and the lamp-coloured Godkend. While reading, the photos pass under the light one at a time.</div>
+    <div><b>Review layout</b>A large photo, a progress line across the top (one segment per label), the question and its answers on the right, one wide Godkend at the bottom.</div>
+    <div><b>Trade-off</b>The calmest and the easiest to use on a small laptop or a touch screen, and the most distinctive. Less shown at once: the list of labels is a progress line, not a sidebar.</div>
+  </div>
+
+  <section class="screen"><header><h3>1 · Start</h3><p>A pool of light to drop photos in.</p></header><div class="stage" id="s-start"></div></section>
+  <section class="screen"><header><h3>2 · Læser</h3><p>The photo being read is under the light; read ones move left with a mark. One segment per photo shows the whole batch at a glance.</p></header><div class="stage" id="s-read"></div></section>
+  <section class="screen"><header><h3>3 · Tjek</h3><p>The label lit in the photo. The question, three answers with big number keys, the fields with the doubtful ones lit. One wide Godkend.</p></header><div class="stage" id="s-review"></div></section>
+  <section class="screen"><header><h3>4 · Færdig</h3><p>Saved. The items as they go into the sheet, the skipped one easy to spot.</p></header><div class="stage" id="s-done"></div></section>
+
+  <section id="tokens"></section>
+</main>
+
+<script>
+window.DIRECTION = {
+  tokenNote: "Neutral, slightly cool darks and lights; one warm lamp colour (amber) for attention and the next action: the primary button, the selected answer, the fields to look at, the labels waiting for you. Green is saved or ready; orange is skipped. The photo always sits on black, like a lit stage.",
+  colors: [
+    { name: "bg", role: "Window", light: "#eef0f2", dark: "#0f1113" },
+    { name: "chrome", role: "Title bar", light: "#e6e9ec", dark: "#0f1113" },
+    { name: "surface", role: "Cards, fields", light: "#ffffff", dark: "#181b1e" },
+    { name: "raised", role: "Buttons, keys", light: "#f6f7f8", dark: "#23272b" },
+    { name: "line", role: "Card edges, empty segments", light: "#d3d8dc", dark: "#2e3338" },
+    { name: "control", role: "Edge of fields and buttons", light: "#7c838a", dark: "#6f767d" },
+    { name: "text", role: "Primary text", light: "#121416", dark: "#f4f5f6" },
+    { name: "text-2", role: "Secondary text", light: "#4a4f55", dark: "#b9bfc5" },
+    { name: "text-3", role: "Tertiary text", light: "#5e646b", dark: "#9aa1a8" },
+    { name: "lamp", role: "Primary button, selection, focus", light: "#f5b428", dark: "#ffc95c" },
+    { name: "on-lamp", role: "Text on lamp", light: "#1d1503", dark: "#1d1503" },
+    { name: "lamp-text", role: "Lamp-coloured text", light: "#855600", dark: "#ffd27a" },
+    { name: "lamp-tint", role: "Selected answer, pool of light", light: "#fdefcc", dark: "#2f2611" },
+    { name: "lamp-glow", role: "Glow (decorative)", light: "#f5b42833", dark: "#ffc95c2e" },
+    { name: "ok", role: "Ready, saved", light: "#1d7a3a", dark: "#79d69a" },
+    { name: "late", role: "Skipped: edge, segment", light: "#c2530d", dark: "#ff9f6b" },
+    { name: "late-text", role: "Skipped: text", light: "#a3440a", dark: "#ffab7d" },
+    { name: "photo-bg", role: "Behind the photo", light: "#121416", dark: "#000000" },
+  ],
+  pairs: [
+    { what: "Body text", fg: "text", bg: "bg", min: 4.5 },
+    { what: "Secondary text", fg: "text-2", bg: "bg", min: 4.5 },
+    { what: "Secondary text on cards", fg: "text-2", bg: "surface", min: 4.5 },
+    { what: "Tertiary text", fg: "text-3", bg: "bg", min: 4.5 },
+    { what: "Godkend and primary buttons", fg: "on-lamp", bg: "lamp", min: 4.5 },
+    { what: "Lamp text (marked field label)", fg: "lamp-text", bg: "bg", min: 4.5 },
+    { what: "Text in selected answer", fg: "text", bg: "lamp-tint", min: 4.5 },
+    { what: "Selected answer edge", fg: "lamp", bg: "lamp-tint", min: 1.5 },
+    { what: "Marked field edge", fg: "lamp", bg: "surface", min: 1.5 },
+    { what: "\"Klar\" / saved", fg: "ok", bg: "bg", min: 4.5 },
+    { what: "Skipped text", fg: "late-text", bg: "surface", min: 4.5 },
+    { what: "Skipped row edge", fg: "late", bg: "surface", min: 3 },
+    { what: "Field edge", fg: "control", bg: "surface", min: 3 },
+  ],
+  type: [
+    { name: "Display", size: 36, line: 44, weight: 600, sample: "Træk billederne hertil" },
+    { name: "Title", size: 30, line: 36, weight: 600, sample: "Læser billede 10 af 14" },
+    { name: "Question", size: 24, line: 32, weight: 600, sample: "Nummer og navn passer ikke" },
+    { name: "Body", size: 16, line: 24, weight: 400, sample: "Vetro sofabord, glas | 120x60 Klar" },
+    { name: "Small", size: 14, line: 20, weight: 400, sample: "fundet via nummer · 1.849 kr" },
+  ],
+  spacing: [4, 8, 12, 16, 24, 32, 48, 64],
+  spacingNote: "Radius 12 px everywhere (10 on fields and keys inside cards). Controls 44 px high, Godkend 56: the size of a fingertip, for a touch-screen laptop. Weights 400 and 600. The lamp edges are 1.5:1 or more on purpose: they never stand alone; the selected answer also has a filled number key and a tinted background, and a marked field has a lamp-coloured, bold label (4.5:1).",
+};
+
+function render() {
+  const { photo, product, thumb, titlebar, icon, DATA } = LM;
+  const win = (title, body) => `<div class="window c">${titlebar(title)}<div class="c-app">${body}</div></div>`;
+
+  document.getElementById("s-start").innerHTML = win("Label Miner", `
+    <div class="c-top"><span class="name">Label Miner</span><span class="spacer"></span><button class="c-btn icon" aria-label="Indstillinger">${icon("gear", 22)}</button></div>
+    <div class="c-start">
+      <div class="c-drop">${icon("drop", 40)}
+        <div><h1>Træk billederne hertil</h1><p>Billeder, ZIP-filer eller en mappe fra Google Drev</p></div>
+        <button class="c-btn lamp big">Vælg billeder…</button>
+        <span class="c-ready">Gør klar til at læse…</span>
+      </div>
+      <div class="c-resume"><span><b>Fortsæt med 23-9</b> · 3 labels mangler</span><button class="c-btn">Fortsæt</button></div>
+    </div>`);
+
+  const t = DATA.thumbs;
+  const segs = t.map((x) => `<i class="${x.s === "reading" ? "now" : x.s === "queued" ? "" : x.s}"></i>`).join("");
+  const frames = [5, 6, 7, 8, 9, 10, 11, 12].map((i) => {
+    const s = t[i].s;
+    const cls = i === 9 ? "now" : i === 8 || i === 10 ? "near" : "";
+    const mark = s === "ok" ? `<span class="mark ok">${icon("check", 18)}</span>` : s === "check" ? `<span class="mark check">${icon("warn", 18)}</span>` : "";
+    return `<div class="c-frame ${cls}">${thumb(i, { spot: i === 9 })}${mark}</div>`;
+  }).join("");
+  document.getElementById("s-read").innerHTML = win(DATA.batch, `
+    <div class="c-top"><span class="name">${DATA.batch}</span><span class="sub">${DATA.photos} billeder</span><span class="spacer"></span></div>
+    <div class="c-read" aria-live="polite">
+      <h2>Læser billede 10 af 14</h2>
+      <p class="detail">Ca. 40 sekunder tilbage · 6 klar · <b>3 venter på dig</b></p>
+      <div class="c-strip">${frames}</div>
+      <div class="c-segs" aria-hidden="true">${segs}</div>
+      <button class="c-btn lamp big">Begynd at tjekke de 3</button>
+    </div>`);
+
+  document.getElementById("s-review").innerHTML = win(DATA.batch, `
+    <div class="c-progress"><div class="c-segs" aria-hidden="true"><i class="now"></i><i></i><i></i><i></i><i class="late"></i><i></i><i></i></div><span>Label 1 af 7</span></div>
+    <div class="c-review">
+      <div class="c-photo">${photo({ zoom: false, spot: true }).replace('viewBox="0 0 1200 900"', 'viewBox="200 110 800 680"')}
+        <div class="tools"><button aria-label="Drej til venstre">${icon("rotL", 22)}</button><button aria-label="Drej til højre">${icon("rotR", 22)}</button><button aria-label="Hele billedet">${icon("expand", 22)}</button><button aria-label="Flere værktøjer">${icon("more", 22)}</button></div>
+        <span class="caption">IMG_0302.HEIC · træk for at beskære</span>
+      </div>
+      <div class="c-panel">
+        <div class="c-q" role="status"><h2>${DATA.question.title}</h2><p>${DATA.question.detail}</p></div>
+        <div class="c-cards" role="radiogroup" aria-label="Vare">
+          <h3>Hvilken vare er det? <button>${icon("search", 16)}Søg på hjemmesiden</button></h3>
+          ${DATA.cards.map((c, i) => `<div class="c-card" role="radio" tabindex="0" aria-checked="${!!c.picked}"><span class="key">${i + 1}</span><span class="img">${product(c.kind)}</span>
+            <span><b>${c.name}</b><small>${c.price}${c.was ? ` (${c.was})` : ""} · ${c.how}</small></span></div>`).join("")}
+        </div>
+        <div class="c-fields">
+          <div class="c-field marked"><label>Varenummer — tjek</label><input value="${DATA.fields.nr}"></div>
+          <div class="c-field"><label>Ordrenummer</label><input value="${DATA.fields.order}"></div>
+          <div class="c-field"><label>Stand</label><input value="${DATA.fields.stand}"></div>
+          <div class="c-field wide marked"><label>Varenavn — tjek</label><input value="${DATA.fields.name}"></div>
+        </div>
+        <div class="c-act"><button class="c-btn text">Spring over</button><button class="c-btn lamp big">Godkend <kbd>⏎</kbd></button></div>
+      </div>
+    </div>`);
+
+  document.getElementById("s-done").innerHTML = win(DATA.batch, `
+    <div class="c-top"><span class="name">${DATA.batch}</span><span class="sub">${DATA.photos} billeder · 9 varer</span><span class="spacer"></span><button class="c-btn">Læs flere billeder…</button></div>
+    <div class="c-done">
+      <div class="c-saved"><span class="mark">${icon("check", 30)}</span><h2>Excel-filen er gemt</h2><p>24-9 Label Miner.xlsx i Overførsler</p>
+        <div class="actions"><button class="c-btn text">${icon("folder", 18)}Vis i mappe</button><button class="c-btn">${icon("copy", 18)}Kopiér til Google Sheets</button><button class="c-btn lamp">Åbn Excel-filen</button></div></div>
+      <div class="c-rows">${[...DATA.rows].sort((a, b) => !!b.skipped - !!a.skipped).slice(0, 6).map((r) => `<div class="c-row ${r.skipped ? "late" : ""}"><b>${r.name}</b><span>${r.nr} · ordre ${r.order} · stand ${r.stand} · ${r.stk} stk.</span>
+        <span class="price">${r.skipped ? icon("skip", 18) + "Sprunget over · Tjek nu" : r.note}</span></div>`).join("")}</div>
+    </div>`);
+}
+</script>
+<script src="shared.js"></script>
+</body>
+</html>
