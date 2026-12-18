@@ -54,7 +54,7 @@ class MenuBar:
                 Command("Klip", lambda: self._edit("Cut"), field, "x", binds=False),
                 Command("Kopiér", lambda: self._edit("Copy"), field, "c", binds=False),
                 Command("Sæt ind", lambda: self._edit("Paste"), field, "v", binds=False),
-                Command("Markér alt", lambda: self._edit("SelectAll"), field, "a", binds=False),
+                Command("Vælg alle", lambda: self._edit("SelectAll"), field, "a", binds=False),
                 None,
                 Command("Kopiér resultat", app.copy_button.invoke, lambda: app.can("copy"), "Shift-C"),
             ],

@@ -58,7 +58,7 @@ def next_step(batch: Batch) -> NextStep:
         goal = "gemmes Excel-filen" if batch.saves_excel else "kan resultatet kopieres"
         return NextStep(
             f"{waiting} skal gennemses",
-            f"Når {'den' if batch.waiting == 1 else 'de'} er tjekket, {goal}.",
+            f"Når {'den' if batch.waiting == 1 else 'de'} er gennemset, {goal}.",
             "warning",
             ("review",),
         )

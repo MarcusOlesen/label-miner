@@ -17,6 +17,7 @@ that sheet.
 
 The programs aren't signed with a paid certificate, so Windows and the Mac both warn the first time.
 The downloads page and the [manual](docs/Label-Miner-Vejledning.pdf) (in Danish) say what to click.
+[CHANGELOG.md](CHANGELOG.md) lists what is new in each version.
 
 ## How it works
 
@@ -57,15 +58,16 @@ STAND: B
 
 - **Reading (`ocr.py`, `designs.py`).** Each photo is OCR'd once. Photos contain much more than the label
   (shipping labels, box print, other stickers), so only the label's own lines are kept. The design
-  is told by its words: **VARENR.** or **ORDRE NR.** mean the new one. On a new label the words
+  is recognised by its words: **VARENR.** or **ORDRE NR.** mean the new one. On a new label the words
   VARENR., ORDRE NR., Antal and Stand mark out its area, and only parallel lines starting inside
   it are kept; on an old label, the lines centred around **OUTLET** and **STAND**. The lines are
   then ordered by their position on the label. Sideways labels are detected from the same geometry
-  and read a second time, turned upright. So is a label with a field missing, close up.
-- **Parsing (`designs.py`, `parsing.py`).** A new label's fields are read after their own words, and
-  **Antal** is read; STK is one per photo, or - a setting on the start screen, off by
-  default - each photo's Antal.
-  This handles the number formats found on real labels: MK numbers, parts of an item
+  and read a second time, turned upright. A label with a field missing is also read a second time,
+  close up.
+- **Parsing (`designs.py`, `parsing.py`).** A new label's fields are read from the word in front of
+  each, **Antal** included. STK is one per photo, or each photo's Antal when the setting "Brug
+  labelens Antal som STK" is on (it is off by default).
+  The parser handles the number formats found on real labels: MK numbers, parts of an item
   (`101338_1/2`) and supplier codes (`UE 45990201`, `VN 19987-330`). It also undoes the OCR
   slips that are safe to undo.
 - **Matching (`shop.py`, `names.py`).** Each label is looked up through the shop's Storefront API (Shopify),
@@ -190,36 +192,7 @@ its lines out of the photo and splits them into a `Label`. A new design is a new
 The user interface is in Danish, as the app is used in a Danish shop. Code, comments and docs are
 in English.
 
-## Releasing a new version
-
-Change `__version__` in `src/label_miner/__init__.py`, write its entry in `CHANGELOG.md`, and push both
-to `main`. GitHub then runs the tests, builds the programs for Windows and the Mac, starts each one with
-a photo to see that it reads it, and publishes them on the
-[downloads page](https://github.com/MarcusOlesen/label-miner/releases) (`.github/workflows/release.yml`).
-
-When the windows look or work differently, build the manual again first. It takes screenshots, so it
-needs Windows, and it is kept in git:
-
-```powershell
-pip install -r requirements.txt reportlab
-pip install -e . --no-deps
-python docs\manual\make_manual.py
-```
-
-The programs can also be built by hand, on the system they are for: `packaging\build.ps1` (with
-[Inno Setup](https://jrsoftware.org/isinfo.php) installed) or `packaging/build_mac.sh`. Both freeze the app with PyInstaller, with the
-OCR models bundled so it works offline. The Windows installer is per user, needs no admin rights and
-upgrades in place.
-
-`docs/manual/` also builds a one-page photo guide, a label guide and a practice pack with an
-answer sheet, all from the fixture photos.
-
-## History
-
-The app was built iteratively together with its user. The commit history follows the versions that
-were actually used, including the reverted auto-crop experiment (see
-[CHANGELOG.md](CHANGELOG.md)). The early versions were a single script, which was later split into
-the package above.
+How to release a new version and build the manual is in [AGENTS.md](AGENTS.md).
 
 ## License
 

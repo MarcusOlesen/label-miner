@@ -292,7 +292,7 @@ def test_searching_keeps_what_was_typed(review, dialogs, monkeypatch):
     assert len(cards) == 2
 
     def uncertain(*args):
-        return ShopResult(candidates=cards), [("variant", "Navnet passer ikke præcist med hjemmesiden")]
+        return ShopResult(candidates=cards), [("variant", "Navnet er ikke helt som på hjemmesiden")]
 
     monkeypatch.setattr(review_window, "look_up_product", uncertain)
     for key in ("varenavn", "price"):

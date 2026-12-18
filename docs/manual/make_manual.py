@@ -232,7 +232,7 @@ def build_story(export_rows):
     steps = [
         (
             "Hent billederne",
-            "Download mappen med billeder fra Google Drive. Den kommer som en "
+            "Hent mappen med billeder fra Google Drive. Den kommer som en "
             "<b>ZIP-fil</b> – den skal ikke pakkes ud.",
         ),
         (
@@ -817,7 +817,7 @@ def build_story(export_rows):
                         (
                             4,
                             "<b>Brug labelens Antal som STK</b> (fra): hvert billede tæller som labelens "
-                            "Antal i stedet for 1. Brug den, når I tager ét billede pr. label. Feltet "
+                            "Antal i stedet for 1. Brug den, når du tager ét billede pr. label. Feltet "
                             "Antal vises kun i gennemse-vinduet, når indstillingen er slået til.",
                         ),
                         (
@@ -854,7 +854,8 @@ def build_story(export_rows):
         TITLE["regler"],
         "regler",
         "Regler",
-        "En label bliver kun godkendt uden dig, når programmet er helt sikker. Ellers havner den i Gennemse.",
+        "En label bliver kun godkendt uden dig, når programmet ikke er i tvivl. "
+        "Ellers havner den i Gennemse.",
     )
     half = (W - GAP) / 2
     s.append(
@@ -866,7 +867,7 @@ def build_story(export_rows):
                     [
                         [
                             "Alle felter er læst: nummer, navn, MK-ordrenummer og stand (og Antal på "
-                            "den nye label)",
+                            "den nye label, når <i>Brug labelens Antal som STK</i> er slået til)",
                             "et felt mangler → Gennemse",
                         ],
                         ["STAND er A, B eller C", "fx »AP« → Gennemse"],
@@ -1015,7 +1016,7 @@ def build_story(export_rows):
                             "og derefter på <b>Kør alligevel</b>. Advarslen kommer, fordi programmet er "
                             "lavet specielt til butikken og ikke er købt færdigt. Det er helt normalt.",
                         ),
-                        (3, "Klik dig gennem installationen. Der kræves ikke administrator-adgangskode."),
+                        (3, "Klik dig gennem installationen. Der kræves ikke administratoradgangskode."),
                         (
                             4,
                             "Start programmet med ikonet <b>Label Miner</b> på skrivebordet eller i "

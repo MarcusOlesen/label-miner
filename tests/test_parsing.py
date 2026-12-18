@@ -222,7 +222,7 @@ def test_missing_keywords_are_reported():
 
 def test_unusual_stand_is_suspicious():
     text = "AY H000022202, Vega sofabord OUTLET 135800 STAND: AP"
-    assert ("suspicious", 'Usædvanlig STAND på labelen: "AP"') in label_warnings(text)
+    assert ("suspicious", "Usædvanlig STAND på labelen: »AP«") in label_warnings(text)
 
 
 @pytest.mark.parametrize(

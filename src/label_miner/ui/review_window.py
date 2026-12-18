@@ -60,7 +60,7 @@ class ReviewWindow:
         self.standalone = standalone
         self.record = None
         self.window = tk.Toplevel(app.root)
-        self.window.title("Rediger label" if standalone else "Label-gennemgang")
+        self.window.title("Rediger label" if standalone else "Gennemse labels")
         center_window(self.window, 1200, 800, 1080, 640)
         # ✕ on the batch review just closes the window - the item stays
         # where it was (edits included) and "Gennemse labels" on the main
@@ -353,7 +353,7 @@ class ReviewWindow:
         if question is None:
             question = {
                 "title": "Ingen problemer fundet",
-                "detail": "Ret felterne hvis noget er forkert.",
+                "detail": "Ret felterne, hvis noget er forkert.",
                 "others": [],
                 "fields": [],
                 "severity": "ok",
@@ -450,7 +450,7 @@ class ReviewWindow:
         fields = self.read_fields()
         target_record = self.record
         self.price_refresh_in_progress = True
-        self.price_refresh_button.configure(state="disabled", text="Søger...")
+        self.price_refresh_button.configure(state="disabled", text="Søger…")
         self.price_refresh_status.configure(text="")
         threading.Thread(
             target=self._refresh_price_in_background,
@@ -519,11 +519,11 @@ class ReviewWindow:
             self.price_refresh_status.configure(text=message, style="Warning.TLabel")
         elif "by_number" in categories:
             self.price_refresh_status.configure(
-                text="Udfyldt ud fra nummeret - tjek at det er den rigtige vare.", style="Warning.TLabel"
+                text="Udfyldt ud fra nummeret – tjek, at det er den rigtige vare.", style="Warning.TLabel"
             )
         elif shop_warnings:
             self.price_refresh_status.configure(
-                text="Intet præcist match - vælg en vare herover eller ret felterne.",
+                text="Ingen vare passer præcist – vælg en herover, eller ret felterne.",
                 style="Warning.TLabel",
             )
         else:
@@ -623,7 +623,7 @@ class ReviewWindow:
         if fields["stand"] not in VALID_STANDS and not ask(
             self.window,
             "Tjek STAND",
-            (f'STAND står som "{fields["stand"]}".' if fields["stand"] else "Der står ingen STAND.")
+            (f"STAND står som »{fields['stand']}«." if fields["stand"] else "Der står ingen STAND.")
             + " Den skal normalt være A, B eller C.",
             "Godkend alligevel",
         ):
@@ -686,7 +686,7 @@ class ReviewWindow:
             self.window,
             "Læs billedet igen?",
             "Dine rettelser i felterne bliver overskrevet, når billedet læses igen.",
-            "Læs igen",
+            "Læs billedet igen",
         ):
             return
         record = self.record

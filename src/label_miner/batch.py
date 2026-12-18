@@ -176,7 +176,7 @@ def _stk_note(records: list[Record], stk_from_antal: bool) -> str:
         return ""
     if not any((_antal(record) or 1) > 1 for record in records):
         return ""
-    return "OBS: flere billeder af samme vare med Antal - tjek STK"
+    return "OBS: flere billeder af samme vare med Antal – tjek STK"
 
 
 def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = False) -> list[list]:

@@ -48,7 +48,7 @@ class ResultsList(ttk.Frame):
         for column, title, width, anchor in (
             ("#0", "Status", 112, "w"),
             ("name", "Varenavn", 320, "w"),
-            ("number", "Varenummer", 112, "w"),
+            ("number", "MK varenr.", 112, "w"),
             ("stand", "Stand", 64, "center"),
             ("price", "Pris", 160, "e"),
             ("file", "Billede", 124, "w"),
