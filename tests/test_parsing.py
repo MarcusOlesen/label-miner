@@ -5,6 +5,10 @@ import pytest
 from label_miner.designs import design_of
 from label_miner.names import danish_search_text, name_tokens, token_coverage, words_for_number
 from label_miner.parsing import item_part, number_and_name
+from label_miner.records import Warning
+from label_miner.review import review_question
+
+MISSING_ANTAL = Warning("missing", "Kunne ikke læse antallet", ("antal",))
 
 
 def parse_label_fields(text):
@@ -158,7 +162,7 @@ def test_new_design_without_antal_is_reviewed():
     label, keywords_missing = parse_label_fields(text)
     assert label.antal == ""
     assert not keywords_missing  # one label: Antal isn't needed to tell
-    assert label_warnings(text) == [("missing", "Kunne ikke læse antallet")]
+    assert label_warnings(text) == [MISSING_ANTAL]
 
 
 @pytest.mark.parametrize(
@@ -174,7 +178,7 @@ def test_antal_only_matters_when_it_is_used(antal):
     # labelens Antal som STK" on - off, Antal isn't used, and the review
     # window doesn't show it, so there would be nothing to fix
     text = f"OUTLET·VARENR. 106843 Struct sofabord, 12x6 ORDRE NR. 151153 {antal} Stand: B"
-    assert ("missing", "Kunne ikke læse antallet") in label_warnings(text, use_antal=True)
+    assert MISSING_ANTAL in label_warnings(text, use_antal=True)
     assert label_warnings(text, use_antal=False) == []
 
 
@@ -183,7 +187,7 @@ def test_new_design_unclear_antal_is_not_guessed(antal):
     text = f"OUTLET·VARENR. 103469 Roots sofabord ORDRE NR. 156146 {antal} Stand: B"
     label, _ = parse_label_fields(text)
     assert label.antal == ""
-    assert ("missing", "Kunne ikke læse antallet") in label_warnings(text)
+    assert MISSING_ANTAL in label_warnings(text)
 
 
 def test_new_design_two_labels_in_one_photo_are_reviewed():
@@ -195,7 +199,7 @@ def test_new_design_two_labels_in_one_photo_are_reviewed():
     )
     _, keywords_missing = parse_label_fields(text)
     assert keywords_missing
-    assert "partial" in {category for category, _ in label_warnings(text)}
+    assert "partial" in {w.category for w in label_warnings(text)}
 
 
 def test_old_design_has_no_antal():
@@ -215,14 +219,27 @@ def test_parse_label_fields(text, expected):
 def test_missing_keywords_are_reported():
     text = "102105 Venice sovesofa OUTLET FRA LAGER"
     _, keywords_missing = parse_label_fields(text)
-    categories = {category for category, _ in label_warnings(text)}
+    categories = {w.category for w in label_warnings(text)}
     assert keywords_missing
     assert {"missing", "partial"} <= categories
 
 
 def test_unusual_stand_is_suspicious():
     text = "AY H000022202, Vega sofabord OUTLET 135800 STAND: AP"
-    assert ("suspicious", "Usædvanlig STAND på labelen: »AP«") in label_warnings(text)
+    assert Warning("suspicious", "Usædvanlig STAND på labelen: »AP«", ("stand",)) in label_warnings(text)
+
+
+def test_the_question_marks_the_fields_its_warnings_are_about():
+    """The review window marks what the warnings say they are about - never
+    what their wording happens to mention, which may be reworded any day."""
+    text = "AY H000022202, Vega sofabord OUTLET 135800 STAND: AP"
+    question = review_question(label_warnings(text))
+    assert (question.title, question.fields) == ("Tjek STAND", ("stand",))
+    reworded = [Warning("suspicious", "Den står som noget andet", ("stand",))]
+    assert review_question(reworded).fields == ("stand",)
+    missing = [Warning("missing", "a", ("mk_ordrenr",)), Warning("missing", "b", ("stand",))]
+    assert review_question(missing).fields == ("mk_ordrenr", "stand")
+    assert review_question([Warning("missing", "c", ("stand",))]).title == "Skriv STAND (A, B eller C)"
 
 
 @pytest.mark.parametrize(
@@ -240,7 +257,7 @@ def test_unusual_order_number_is_suspicious(order_number, suspicious):
     text = f"103291, Leonora spisebordsstol OUTLET {order_number} STAND: B"
     label, _ = parse_label_fields(text)
     assert label.mk_ordrenr == order_number
-    assert any(category == "suspicious" for category, _ in label_warnings(text)) == suspicious
+    assert any(w.category == "suspicious" for w in label_warnings(text)) == suspicious
 
 
 @pytest.mark.parametrize(

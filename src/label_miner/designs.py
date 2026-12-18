@@ -94,16 +94,20 @@ class LabelDesign(ABC):
         som STK"). When it isn't, an Antal that can't be read doesn't matter -
         and the review window doesn't even show the field."""
         warnings = [
-            ("missing", f"Kunne ikke læse {name}")
+            Warning("missing", f"Kunne ikke læse {name}", (key,))
             for key, name in MISSING_FIELD_NAMES.items()
             if key in self.fields and not getattr(label, key) and (use_antal or key != "antal")
         ]
         if keywords_missing:
-            warnings.append(("partial", self.keywords_message))
+            warnings.append(Warning("partial", self.keywords_message))
         if label.stand and label.stand not in VALID_STANDS:
-            warnings.append(("suspicious", f"Usædvanlig STAND på labelen: »{label.stand}«"))
+            warnings.append(
+                Warning("suspicious", f"Usædvanlig STAND på labelen: »{label.stand}«", ("stand",))
+            )
         if label.mk_ordrenr and not VALID_ORDER_NUMBER_RE.fullmatch(label.mk_ordrenr):
-            warnings.append(("suspicious", f"Usædvanligt MK-ordrenummer: »{label.mk_ordrenr}«"))
+            warnings.append(
+                Warning("suspicious", f"Usædvanligt MK-ordrenummer: »{label.mk_ordrenr}«", ("mk_ordrenr",))
+            )
         return warnings
 
 

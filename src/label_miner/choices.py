@@ -57,11 +57,22 @@ def load_choices(path: Path | None = None) -> Choices:
         return {}
     if not isinstance(saved, dict) or not isinstance(saved.get("choices"), dict):
         return {}
-    return {
-        key: choice
-        for key, choice in saved["choices"].items()
-        if isinstance(choice, dict) and isinstance(choice.get("url"), str) and choice.get("variant_id")
-    }
+    return {key: choice for key, choice in saved["choices"].items() if _is_choice(choice)}
+
+
+def _is_choice(choice) -> bool:
+    """Whether a saved choice has every part the lookup reads (see
+    remember_choice): a file edited by hand may lack one, and that choice is
+    then dropped rather than failing every photo of its label."""
+    return (
+        isinstance(choice, dict)
+        and isinstance(choice.get("url"), str)
+        and isinstance(choice.get("variant_id"), int)
+        and isinstance(choice.get("name"), str)
+        and isinstance(choice.get("count"), int)
+        and not isinstance(choice.get("variant_id"), bool)
+        and not isinstance(choice.get("count"), bool)
+    )
 
 
 def save_choices(choices: Choices, path: Path | None = None) -> None:

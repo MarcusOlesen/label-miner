@@ -1,6 +1,7 @@
 """The data that moves through the app, as typed records.
 
 - ``Label``: what a label says - what a label design must deliver (see designs.py)
+- ``Warning``: why a label isn't approved automatically
 - ``Candidate``, ``Product``, ``ShopResult``: what the webshop lookup delivers (see shop.py)
 - ``Record``: one photo, with its label, its product and its place in the review
 """
@@ -9,7 +10,34 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-Warning = tuple[str, str]  # (category, message in Danish)
+# The fields the review window shows and the user can change
+LABEL_FIELDS = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "antal")
+EDITABLE_FIELDS = LABEL_FIELDS + ("price",)
+
+
+@dataclass(frozen=True)
+class Warning:
+    """Something about a label that a person must check: a label with any
+    warning goes to review (see review.review_question for the question it
+    asks).
+
+    Categories, from the label itself (see designs.LabelDesign.warnings):
+    "missing", "partial", "suspicious"; from the webshop lookup (see
+    shop.SHOP_WARNING_CATEGORIES): "conflict", "by_number", "by_name",
+    "variant", "not_found", "shop", "part"; and "error" when the photo
+    couldn't be processed at all."""
+
+    category: str
+    # Shown to the user, in Danish. Nothing reads meaning out of it: what the
+    # program needs to know is in category and fields
+    message: str
+    # The fields it is about (of EDITABLE_FIELDS), marked in the review window
+    fields: tuple[str, ...] = ()
+
+
+def photo_error(message: str) -> Warning:
+    """The photo couldn't be processed at all: every field is to be typed."""
+    return Warning("error", message, LABEL_FIELDS)
 
 
 @dataclass
@@ -63,7 +91,7 @@ class Product:
 @dataclass
 class ShopResult:
     """The webshop lookup's answer for a label. The name, price and link are
-    only filled in for a product that is certain (see shop.look_up_product);
+    only filled in for a product that is certain (see shop.Shop.look_up);
     otherwise ``candidates`` are the products to choose from."""
 
     varenavn: str = ""
@@ -73,11 +101,6 @@ class ShopResult:
     candidates: list[Candidate] = field(default_factory=list)
     # True when the shop didn't answer, so nothing is known about the product
     failed: bool = False
-
-
-# The fields the review window shows and the user can change
-LABEL_FIELDS = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "antal")
-EDITABLE_FIELDS = LABEL_FIELDS + ("price",)
 
 
 @dataclass
@@ -126,7 +149,7 @@ class Record:
 
     def take_reading(self, reading: "Record") -> None:
         """Replace everything that was read from the photo with a new
-        reading of it (see extract_label). The photo itself and the record's
+        reading of it (see LabelReader.read). The photo itself and the record's
         place in the review stay."""
         kept = {"path", "review_pending", "working_image"}
         for attribute in fields(self):

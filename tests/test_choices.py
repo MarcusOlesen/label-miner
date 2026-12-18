@@ -1,7 +1,5 @@
 """Remembered choices: the product the user picked for a label, offered first next time."""
 
-import threading
-
 from conftest import FIXTURES
 from harness import CachedOcrEngine, CachedSession
 from label_miner.choices import (
@@ -12,9 +10,9 @@ from label_miner.choices import (
     remembered_choice,
     save_choices,
 )
-from label_miner.pipeline import extract_label
+from label_miner.pipeline import LabelReader
 from label_miner.records import Candidate
-from label_miner.shop import remembered_candidate
+from label_miner.shop import Shop
 
 NORD_URL = "https://moebelkompagniet.dk/products/nord-spisebordsstol"
 NORD_BEIGE = Candidate(
@@ -61,43 +59,58 @@ def test_saved_and_loaded(tmp_path):
         assert load_choices(damaged) == {}
 
 
+def test_a_choice_missing_a_part_is_dropped(tmp_path):
+    """A hand-edited file may lack a choice's name or count: that choice is
+    left out, and the labels it was for are read as if it weren't there."""
+    choices = {}
+    remember_choice(choices, "103284", "Nord spisebordsstol", NORD_BEIGE)
+    remember_choice(choices, "106258", "Manhattan chaiselong sofa", NORD_TAUPE)
+    (good_key, good), (bad_key, bad) = choices.items()
+    path = tmp_path / "choices.json"
+    for broken in ({k: v for k, v in bad.items() if k != "name"}, {**bad, "count": "2"}):
+        save_choices({good_key: good, bad_key: broken}, path)
+        loaded = load_choices(path)
+        assert loaded == {good_key: good}
+        remember_choice(loaded, "106258", "Manhattan chaiselong sofa", NORD_TAUPE)
+        assert loaded[bad_key]["count"] == 1
+
+
 def session():
     return CachedSession(FIXTURES / "shop")
+
+
+def suggested(choices):
+    """What the shop suggests for the Nord label with these choices, and no
+    suggestions of its own."""
+    return Shop(session()).with_remembered_choice(choices, "103284", "Nord spisebordsstol", [])
 
 
 def choice_for(candidate):
     choices = {}
     remember_choice(choices, "103284", "Nord spisebordsstol", candidate)
-    return choices, remembered_choice(choices, "103284", "Nord spisebordsstol")
+    return choices
 
 
 def test_remembered_product_with_todays_price():
-    _, choice = choice_for(NORD_BEIGE)
-    candidate = remembered_candidate(session(), {}, threading.Lock(), choice)
+    (candidate,) = suggested(choice_for(NORD_BEIGE))
     assert candidate.id == NORD_BEIGE.id and candidate.price == "899 kr"
-    assert candidate.chosen_before == 1
+    assert candidate.chosen_before == 1 and candidate.found_by == "valgt før"
 
 
 def test_remembered_product_the_shop_changed_is_dropped():
-    _, choice = choice_for(NORD_BEIGE)
-    lock = threading.Lock()
-    renamed = {**choice, "name": "Nord spisebordsstol Sort"}
-    assert remembered_candidate(session(), {}, lock, renamed) is None
-    gone = {**choice, "variant_id": 123}
-    assert remembered_candidate(session(), {}, lock, gone) is None
-    unknown_product = {**choice, "url": "https://moebelkompagniet.dk/products/not-on-the-shop"}
-    assert remembered_candidate(session(), {}, lock, unknown_product) is None
+    choices = choice_for(NORD_BEIGE)
+    (key,) = choices
+    renamed = {**choices[key], "name": "Nord spisebordsstol Sort"}
+    assert suggested({key: renamed}) == []
+    gone = {**choices[key], "variant_id": 123}
+    assert suggested({key: gone}) == []
+    unknown_product = {**choices[key], "url": "https://moebelkompagniet.dk/products/not-on-the-shop"}
+    assert suggested({key: unknown_product}) == []
 
 
 def run(name, choices):
-    return extract_label(
-        CachedOcrEngine(FIXTURES / "ocr"),
-        FIXTURES / "photos" / name,
-        session(),
-        {},
-        threading.Lock(),
-        choices,
-    )
+    reader = LabelReader(CachedOcrEngine(FIXTURES / "ocr"), Shop(session()))
+    return reader.read(FIXTURES / "photos" / name, choices=choices)
 
 
 def test_a_label_in_review_gets_its_remembered_product_first():
@@ -110,7 +123,7 @@ def test_a_label_in_review_gets_its_remembered_product_first():
     remember_choice(choices, "106258", label_name, picked)
     record = run("24-9/IMG_0302.HEIC", choices)
     candidates = record.candidates
-    assert [category for category, _ in record.warnings] == ["conflict"]
+    assert [w.category for w in record.warnings] == ["conflict"]
     assert candidates[0].id == picked.id and candidates[0].chosen_before == 1
     assert [c.id for c in candidates].count(picked.id) == 1
     assert record.price == "" and record.url == ""  # nothing filled in or approved
@@ -133,15 +146,9 @@ def test_without_shop_lookup_the_shop_is_never_asked(pipeline_results):
             raise AssertionError("the webshop was asked")
 
     for name, looked_up in pipeline_results.items():
-        record = extract_label(
-            CachedOcrEngine(FIXTURES / "ocr"),
-            FIXTURES / "photos" / name,
-            NoShop(),
-            {},
-            threading.Lock(),
-            shop_lookup=False,
-        )
+        reader = LabelReader(CachedOcrEngine(FIXTURES / "ocr"), Shop(NoShop()))
+        record = reader.read(FIXTURES / "photos" / name, shop_lookup=False)
         assert record.label.mk_varenummer == looked_up.label.mk_varenummer
         assert record.url == "" and record.candidates == []
         shop_warnings = ("conflict", "by_name", "by_number", "variant", "not_found", "shop")
-        assert not [category for category, _ in record.warnings if category in shop_warnings]
+        assert not [w.category for w in record.warnings if w.category in shop_warnings]

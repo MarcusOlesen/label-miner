@@ -106,7 +106,7 @@ def what_to_do(name):
 def question(name):
     result = RESULTS[name]
     q = review_question(result.warnings, result.label.part)
-    return q["title"] if q else "–"
+    return q.title if q else "–"
 
 
 def build_zip():

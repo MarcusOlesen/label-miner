@@ -6,7 +6,6 @@ Run only these with ``pytest -m gui``; skip them with ``pytest -m "not gui"``.
 
 import copy
 import sys
-import threading
 import tkinter as tk
 from dataclasses import replace
 
@@ -14,8 +13,9 @@ import pytest
 
 from conftest import FIXTURES
 from harness import CachedSession, CachedSessionWithoutSkus
-from label_miner.pipeline import look_up_again
-from label_miner.records import ShopResult
+from label_miner.pipeline import LabelReader
+from label_miner.records import ShopResult, Warning
+from label_miner.shop import Shop
 
 pytestmark = pytest.mark.gui
 
@@ -38,10 +38,8 @@ class FakeApp:
 
     def __init__(self, root):
         self.root = root
-        self.http_session = CachedSession(FIXTURES / "shop")
+        self.shop = Shop(CachedSession(FIXTURES / "shop"))
         self.thumbnail_cache = {}
-        self.price_cache = {}
-        self.price_cache_lock = threading.Lock()
         self.review_completed, self.review_total = 0, 20
         self.open_standalone_windows = {}
         self.exported = False
@@ -85,7 +83,8 @@ def in_review(rec):
     """The record with a word on its label that the shop doesn't have, so it
     waits for review with its number's variants as suggestions."""
     rec.label.varenavn += " Stoffbezug"
-    return look_up_again(rec, CachedSession(FIXTURES / "shop"), {}, threading.Lock())
+    shop = Shop(CachedSession(FIXTURES / "shop"))
+    return LabelReader(engine=None, shop=shop).look_up_again(rec)
 
 
 def test_the_product_with_the_labels_whole_name_is_selected_already(review, dialogs):
@@ -284,17 +283,15 @@ def test_searching_only_fills_the_fields(review, dialogs, monkeypatch):
 def test_searching_keeps_what_was_typed(review, dialogs, monkeypatch):
     """A search without a certain product leaves the typed name and a typed
     price alone."""
-    from label_miner.ui import review_window
-
     window, app, record = review
     window.load_record(record("24-9/IMG_0302.HEIC"))
     cards = list(window.candidates)[:2]
     assert len(cards) == 2
 
     def uncertain(*args):
-        return ShopResult(candidates=cards), [("variant", "Navnet er ikke helt som på hjemmesiden")]
+        return ShopResult(candidates=cards), [Warning("variant", "Navnet er ikke helt som på hjemmesiden")]
 
-    monkeypatch.setattr(review_window, "look_up_product", uncertain)
+    monkeypatch.setattr(app.shop, "look_up", uncertain)
     for key in ("varenavn", "price"):
         window.entries[key].delete(0, tk.END)
     window.entries["varenavn"].insert(0, "Nord stol")
@@ -319,7 +316,7 @@ def test_a_failed_search_changes_nothing(review, dialogs, monkeypatch):
     window.load_record(record("24-9/IMG_0302.HEIC"))
     fields, cards = window.read_fields(), list(window.candidates)
     assert cards
-    app.http_session = NoInternet()
+    app.shop.session = NoInternet()
     window.entries["mk_varenummer"].insert(tk.END, "9")
     run_refresh(window, monkeypatch)
     assert "no internet" in window.price_refresh_status.cget("text")
@@ -332,7 +329,7 @@ def test_searching_again_always_asks_the_shop(review, dialogs, monkeypatch):
     """The shop isn't asked for a minute after a failure - but pressing the
     button is the user asking, so it is never answered with the old failure."""
     window, app, record = review
-    working = app.http_session
+    working = app.shop.session
 
     class NoInternet:
         def post(self, *args, **kwargs):
@@ -342,10 +339,10 @@ def test_searching_again_always_asks_the_shop(review, dialogs, monkeypatch):
     for key in ("mk_varenummer", "varenavn"):
         window.entries[key].delete(0, tk.END)
     window.entries["mk_varenummer"].insert(0, "103284")
-    app.http_session = NoInternet()
+    app.shop.session = NoInternet()
     run_refresh(window, monkeypatch)
     assert "no internet" in window.price_refresh_status.cget("text")
-    app.http_session = working  # the connection is back at once
+    app.shop.session = working  # the connection is back at once
     run_refresh(window, monkeypatch)
     assert window.entries["varenavn"].get() == "Nord spisebordsstol Taupe"
 
@@ -366,7 +363,7 @@ def test_a_number_the_shop_doesnt_have_offers_cards_by_name(review, dialogs, mon
     """A number that is no variant's SKU: the name finds the product, and
     each colour is a card to pick from."""
     window, app, record = review
-    app.http_session = CachedSessionWithoutSkus(FIXTURES / "shop")
+    app.shop.session = CachedSessionWithoutSkus(FIXTURES / "shop")
     window.load_record(record("4-11/IMG_0978.JPG"))
     for key in ("mk_varenummer", "varenavn"):
         window.entries[key].delete(0, tk.END)

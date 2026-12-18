@@ -36,7 +36,6 @@ import argparse
 import json
 import os
 import sys
-import threading
 import time
 from collections import Counter
 from pathlib import Path
@@ -48,7 +47,9 @@ sys.path.insert(0, str(ROOT / "tests"))
 from harness import CachedOcrEngine, CachedSession, _compact, score  # noqa: E402
 from label_miner.config import SUPPORTED_EXTENSIONS  # noqa: E402
 from label_miner.names import name_tokens, tokens_match  # noqa: E402
-from label_miner.pipeline import extract_label  # noqa: E402
+from label_miner.pipeline import LabelReader  # noqa: E402
+from label_miner.review import warning_messages  # noqa: E402
+from label_miner.shop import Shop  # noqa: E402
 
 SHOWN_FIELDS = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand", "price")
 
@@ -80,14 +81,14 @@ def main() -> int:
 
     engine = CachedOcrEngine(cache / "ocr", live=args.record_ocr)
     session = CachedSession(cache / "shop", live=args.refresh_shop)
-    shop_cache, lock = {}, threading.Lock()
+    reader = LabelReader(engine, Shop(session))
     counts = Counter()
     not_offered = []
     started = time.perf_counter()
 
     for name in names:
         answer = answers[name]
-        record = extract_label(engine, photo_root / name, session, shop_cache, lock)
+        record = reader.read(photo_root / name)
         verdict, problems = score(answer, record)
         counts[verdict] += 1
         if any("not among the suggestions" in problem for problem in problems):
@@ -97,7 +98,7 @@ def main() -> int:
             print(f"          text: {record.raw_text}")
             read = {k: v for k, v in record.editable_fields().items() if k in SHOWN_FIELDS}
             print(f"          read: {json.dumps(read, ensure_ascii=False)}")
-            for _, message in record.warnings:
+            for message in warning_messages(record.warnings):
                 print(f"          ! {message}")
             for problem in problems:
                 print(f"          x {problem}")
@@ -127,7 +128,7 @@ class NoShop:
 def read_label(engine, path: Path) -> dict:
     """What the pipeline reads on a label, without the webshop: its fields,
     its design and whether the label itself goes to review."""
-    record = extract_label(engine, path, NoShop(), {}, threading.Lock(), shop_lookup=False)
+    record = LabelReader(engine, Shop(NoShop())).read(path, shop_lookup=False)
     reading = {field: getattr(record.label, field) for field in LABEL_ONLY_FIELDS}
     reading["design"] = record.design
     reading["review"] = bool(record.warnings)
