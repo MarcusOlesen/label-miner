@@ -1,9 +1,9 @@
 # Changelog
 
 ## 3.3 - 2026-12-17
-- The app follows the computer's dark or light setting, also when that changes by itself in the
-  evening. "Lyst eller mørkt" in the settings can still fix it to one of them. Who has changed any
-  setting before keeps the look they had.
+- The app follows the computer's dark or light setting, even when it changes by itself in the
+  evening. "Lyst eller mørkt" in the settings can still fix it to one of them. Anyone who has
+  changed a setting before keeps the look they had.
 - Questions have buttons that say what they do, such as "Godkend alligevel" and "Gem ikke", instead
   of yes and no. Where something could be lost or approved by mistake, Enter cancels.
 - On a Mac:
@@ -28,7 +28,7 @@
   saves it once it is closed.
 - Easier to read: every text has a contrast of at least 4.5:1 (the light look had 2.4:1), and the
   app is sharp on screens set to 125 or 150 %. The title bar follows the dark or light look.
-- Label Miner for the Mac, with an Apple chip.
+- Label Miner runs on a Mac with an Apple chip.
 - The programs are on a downloads page, built and checked by GitHub for every new version.
 - HEIC photos are read with pi-heif, the same library without its encoder, so the programs have
   no GPL parts. The 338 HEIC photos at hand are read identically.

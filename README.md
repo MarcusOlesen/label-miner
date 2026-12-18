@@ -57,15 +57,16 @@ STAND: B
 
 - **Reading (`ocr.py`, `designs.py`).** Each photo is OCR'd once. Photos contain much more than the label
   (shipping labels, box print, other stickers), so only the label's own lines are kept. The design
-  is told by its words: **VARENR.** or **ORDRE NR.** mean the new one. On a new label the words
+  is recognised by its words: **VARENR.** or **ORDRE NR.** mean the new one. On a new label the words
   VARENR., ORDRE NR., Antal and Stand mark out its area, and only parallel lines starting inside
   it are kept; on an old label, the lines centred around **OUTLET** and **STAND**. The lines are
   then ordered by their position on the label. Sideways labels are detected from the same geometry
-  and read a second time, turned upright. So is a label with a field missing, close up.
-- **Parsing (`designs.py`, `parsing.py`).** A new label's fields are read after their own words, and
-  **Antal** is read; STK is one per photo, or - a setting on the start screen, off by
-  default - each photo's Antal.
-  This handles the number formats found on real labels: MK numbers, parts of an item
+  and read a second time, turned upright. A label with a field missing is also read a second time,
+  close up.
+- **Parsing (`designs.py`, `parsing.py`).** A new label's fields are read from the word in front of
+  each, **Antal** included. STK is one per photo, or each photo's Antal when the setting "Brug
+  labelens Antal som STK" is on (it is off by default).
+  The parser handles the number formats found on real labels: MK numbers, parts of an item
   (`101338_1/2`) and supplier codes (`UE 45990201`, `VN 19987-330`). It also undoes the OCR
   slips that are safe to undo.
 - **Matching (`shop.py`, `names.py`).** Each label is looked up through the shop's Storefront API (Shopify),
