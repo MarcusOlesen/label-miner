@@ -28,6 +28,7 @@ number formats, the checks on STAND and the order number - is in parsing.py.
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from .geometry import TextBlock, axes, dot, parallel, span
 from .parsing import (
@@ -41,12 +42,41 @@ from .parsing import (
     item_part,
     number_and_name,
 )
-from .records import Label, Warning
+from .records import Label, Record, Warning
 
 # A block's position among the label's lines: (block, direction) -> a number
 # that grows from the first line to the last. direction is 1 when the first
 # line is at the top, -1 when the label is upside down.
 ReadingPosition = Callable[[TextBlock, int], float]
+
+
+@dataclass(frozen=True)
+class Layout:
+    """How a design's label looks, line by line from the top: what a front end
+    needs to show what was read as the label it was read from.
+
+    A line is one of
+      ("print", text)                        words printed on every label
+      ("field", key, size)                   a field: "large", "normal" or "small"
+      ("box", (line, ...))                   lines with a frame around them
+      ("rule",)                              a line across the label
+      ("ends", ((text, key), ...))           fields after their words, spread across the line
+    """
+
+    align: str  # "left" or "center"
+    lines: tuple[tuple, ...]
+
+    def fields(self) -> list[str]:
+        """The fields it shows, in order."""
+        found = []
+        for kind, *rest in self.lines:
+            if kind == "field":
+                found.append(rest[0])
+            elif kind == "box":
+                found += Layout(self.align, rest[0]).fields()
+            elif kind == "ends":
+                found += [key for _, key in rest[0]]
+        return found
 
 
 class LabelDesign(ABC):
@@ -61,6 +91,8 @@ class LabelDesign(ABC):
     # The words that tell the label's text from everything else in a photo,
     # and which way up the label is (see ocr.label_blocks_in_reading_order)
     anchor_re = LABEL_ANCHOR_RE
+    # How the label looks, so it can be shown the same way next to the photo
+    layout: "Layout"
 
     @abstractmethod
     def recognises(self, text: str) -> bool:
@@ -117,6 +149,16 @@ class CentredDesign(LabelDesign):
     name = "old"
     fields = ("mk_varenummer", "varenavn", "mk_ordrenr", "stand")
     keywords_message = "Fandt ikke både OUTLET og STAND på labelen"
+    layout = Layout(
+        "center",
+        (
+            ("field", "mk_varenummer", "normal"),
+            ("field", "varenavn", "normal"),
+            ("print", "OUTLET"),
+            ("field", "mk_ordrenr", "normal"),
+            ("ends", (("STAND:", "stand"),)),
+        ),
+    )
 
     def recognises(self, text: str) -> bool:
         """Any label that isn't in another design: this one has no words of
@@ -190,6 +232,17 @@ class LeftAlignedDesign(LabelDesign):
     keywords_message = (
         "Fandt ikke ordene VARENR., ORDRE NR., Antal og Stand præcis én gang hver – "
         "er der mere end én label på billedet?"
+    )
+    layout = Layout(
+        "left",
+        (
+            ("print", "OUTLET · VARENR."),
+            ("field", "mk_varenummer", "large"),
+            ("field", "varenavn", "small"),
+            ("box", (("print", "ORDRE NR."), ("field", "mk_ordrenr", "large"))),
+            ("rule",),
+            ("ends", (("Antal:", "antal"), ("Stand:", "stand"))),
+        ),
     )
 
     # The words only this design has. Capitals only, as printed: an old
@@ -299,3 +352,28 @@ DESIGNS: tuple[LabelDesign, ...] = (LeftAlignedDesign(), CentredDesign())
 def design_of(text: str) -> LabelDesign:
     """The design of the label this text is from."""
     return next(design for design in DESIGNS if design.recognises(text))
+
+
+# For a photo where no label was found: there is no design to show it in, so
+# each field has its name in front
+PLAIN_LAYOUT = Layout(
+    "left",
+    (
+        ("print", "Varenummer"),
+        ("field", "mk_varenummer", "normal"),
+        ("print", "Varenavn"),
+        ("field", "varenavn", "normal"),
+        ("print", "Ordrenummer"),
+        ("field", "mk_ordrenr", "normal"),
+        ("ends", (("Stand:", "stand"),)),
+    ),
+)
+
+
+def layout_of(record: Record) -> Layout:
+    """How to show what was read from a photo. The old design takes any text
+    (see CentredDesign.recognises), so a photo counts as having a label only
+    when one was found in it."""
+    if record.label_box is None:
+        return PLAIN_LAYOUT
+    return next((design.layout for design in DESIGNS if design.name == record.design), PLAIN_LAYOUT)

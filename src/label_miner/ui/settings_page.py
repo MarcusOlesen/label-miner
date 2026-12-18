@@ -5,9 +5,9 @@ from pathlib import Path
 from tkinter import BooleanVar, StringVar, filedialog, ttk
 
 from ..choices import save_choices
+from ..progress import count_of
 from ..settings import save_settings
 from .dialogs import ask
-from .next_step import count_of
 from .theme import FONT_SECTION, IconButton, Tooltip, switch_style
 
 # What the settings do, behind the ? next to them

@@ -2,7 +2,7 @@
 
 import pytest
 
-from label_miner.ui.next_step import Batch, next_step
+from label_miner.progress import Batch, next_step
 
 SAVED = {"saved_as": "24-9.xlsx", "saved_in": "C:\\Labels"}
 

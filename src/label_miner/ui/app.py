@@ -34,6 +34,7 @@ from ..choices import load_choices, remember_choice, save_choices
 from ..config import APP_VERSION, OCR_WORKERS, SUPPORTED_EXTENSIONS
 from ..ocr import create_ocr_engine
 from ..pipeline import LabelReader
+from ..progress import Batch, count_of, next_step
 from ..records import Record, photo_error
 from ..review import warning_messages
 from ..settings import load_settings
@@ -42,7 +43,6 @@ from ..system import IS_MAC, open_file
 from ..util import debug_log
 from .dialogs import ask, tell
 from .menu_bar import MenuBar
-from .next_step import Batch, count_of, next_step
 from .results_list import ResultsList
 from .review_window import ReviewWindow
 from .settings_page import SettingsPage
@@ -679,7 +679,7 @@ class LabelMinerApp:
         )
 
     def can(self, action):
-        """Whether the main window offers this now (see next_step.NextStep.actions)."""
+        """Whether the main window offers this now (see progress.NextStep.actions)."""
         step = self.shown_step
         return self.screen is self.work_frame and step is not None and action in step.actions
 

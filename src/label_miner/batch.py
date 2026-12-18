@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import time
 import zipfile
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -73,6 +74,75 @@ def derive_source_folder(
     return datetime.now().strftime("%d-%m"), (common or Path.cwd())
 
 
+class NoPhotosError(Exception):
+    """The chosen files can't be read as one batch. ``title`` and the message
+    are shown to the user, in Danish."""
+
+    def __init__(self, title: str, message: str):
+        super().__init__(message)
+        self.title = title
+
+
+@dataclass
+class PhotoInput:
+    """The photos of one batch, its name and where its export is saved."""
+
+    photos: list[Path]
+    name: str
+    folder: Path
+    # Temp folders zips were extracted to: kept while the photos are in use
+    temp_dirs: list[Path] = field(default_factory=list)
+
+    def clean_up(self) -> None:
+        for folder in self.temp_dirs:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def open_photos(paths: list[Path]) -> PhotoInput:
+    """The batch in what the user chose or dropped: photos, a folder of them,
+    or a zip. Google Drive splits a large folder into several zips, which are
+    read together; zips of different deliveries are refused, as a batch's name
+    is the delivery's. Raises NoPhotosError."""
+    paths = [Path(path) for path in paths]
+    zips = sorted(path for path in paths if path.suffix.lower() == ".zip")
+    if not zips:
+        photos = [path for path in paths if path.suffix.lower() in SUPPORTED_EXTENSIONS]
+        for folder in (path for path in paths if path.is_dir()):
+            photos += _photos_in(folder)
+        if not photos:
+            raise NoPhotosError(
+                "Ingen billeder fundet", "Der er ingen billeder, programmet kan læse, i det, du valgte."
+            )
+        return PhotoInput(photos, *derive_source_folder(photos))
+
+    opened = PhotoInput([], "", zips[0].parent)
+    names = []
+    try:
+        for zip_path in zips:
+            try:
+                photos, extract_dir = load_images_from_zip(zip_path)
+            except (OSError, zipfile.BadZipFile, RuntimeError) as error:
+                raise NoPhotosError("Kunne ikke åbne ZIP-filen", f"{zip_path.name}: {error}") from error
+            opened.temp_dirs.append(extract_dir)
+            if photos:
+                opened.photos += photos
+                names.append(derive_source_folder(photos, extract_dir, zip_path)[0])
+        if not opened.photos:
+            raise NoPhotosError(
+                "Ingen billeder fundet", "Der er ingen billeder i ZIP-filen, som programmet kan læse."
+            )
+        if len(set(names)) > 1:
+            raise NoPhotosError(
+                "Vælg én levering ad gangen",
+                f"ZIP-filerne er fra forskellige leveringer: {', '.join(dict.fromkeys(names))}.",
+            )
+    except NoPhotosError:
+        opened.clean_up()
+        raise
+    opened.name = names[0]
+    return opened
+
+
 def clean_up_old_extract_dirs(temp_dir: Path | None = None) -> list[Path]:
     """Delete extraction folders left behind by sessions that didn't close
     normally (a normal close removes its own). Returns the removed folders.
@@ -102,6 +172,17 @@ def clean_up_old_extract_dirs(temp_dir: Path | None = None) -> list[Path]:
     return removed
 
 
+def _photos_in(folder: Path) -> list[Path]:
+    return sorted(
+        path
+        for path in folder.rglob("*")
+        if path.is_file()
+        and path.suffix.lower() in SUPPORTED_EXTENSIONS
+        and "__MACOSX" not in path.parts
+        and not path.name.startswith("._")
+    )
+
+
 def load_images_from_zip(zip_path: Path) -> tuple[list[Path], Path]:
     """Extract the zip to a new temp folder and find the photos in it.
 
@@ -114,15 +195,7 @@ def load_images_from_zip(zip_path: Path) -> tuple[list[Path], Path]:
     (extract_dir / EXTRACT_OWNER_FILE).write_text(str(os.getpid()), encoding="ascii")
     with zipfile.ZipFile(zip_path) as archive:
         archive.extractall(extract_dir)
-    image_files = sorted(
-        path
-        for path in extract_dir.rglob("*")
-        if path.is_file()
-        and path.suffix.lower() in SUPPORTED_EXTENSIONS
-        and "__MACOSX" not in path.parts
-        and not path.name.startswith("._")
-    )
-    return image_files, extract_dir
+    return _photos_in(extract_dir), extract_dir
 
 
 def export_directory(batch_folder: Path, chosen_folder: str = "") -> Path:
@@ -179,31 +252,34 @@ def _stk_note(records: list[Record], stk_from_antal: bool) -> str:
     return "OBS: flere billeder af samme vare med Antal – tjek STK"
 
 
-def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = False) -> list[list]:
-    """The export's rows: the batch name, then one row per item.
-
-    Photos of the same item (same MK number, order number and STAND) become
-    one row, with STK counted as stk_from_antal says (see pieces). Rows whose three fields are all
-    empty (e.g. an unreadable photo) are never merged, as they can't be told
-    apart. Warnings left on a record go into the comments column, so an
-    unchecked row is visible in the sheet.
-    """
-    rows = [[batch_name] + [""] * (len(EXCEL_COLUMNS) - 1)]
+def item_groups(records: list[Record]) -> list[list[Record]]:
+    """The photos behind each of the export's rows, in the rows' order:
+    photos of the same item (same MK number, order number and STAND) belong
+    together. Photos whose three fields are all empty (e.g. an unreadable
+    photo) are never put together, as they can't be told apart."""
     groups = {}
     for record in records:
         label = record.label
         key = (label.mk_varenummer, label.mk_ordrenr, label.stand)
         if not any(key):
             key = ("__unique__", id(record))
-        group = groups.setdefault(key, {"first": record, "records": [], "image_names": []})
-        group["records"].append(record)
-        group["image_names"].append(record.path.name)
+        groups.setdefault(key, []).append(record)
+    return list(groups.values())
 
-    for group in groups.values():
-        record = group["first"]
+
+def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = False) -> list[list]:
+    """The export's rows: the batch name, then one row per item.
+
+    Photos of the same item become one row (see item_groups), with STK
+    counted as stk_from_antal says (see pieces). Warnings left on a record go into the comments column, so an
+    unchecked row is visible in the sheet.
+    """
+    rows = [[batch_name] + [""] * (len(EXCEL_COLUMNS) - 1)]
+    for group in item_groups(records):
+        record = group[0]
         label = record.label
         warning_text = " | ".join(warning_messages(record.warnings))
-        stk_note = _stk_note(group["records"], stk_from_antal)
+        stk_note = _stk_note(group, stk_from_antal)
         comments = " | ".join(value for value in (record.price, warning_text, stk_note) if value)
         row = [
             "",
@@ -211,13 +287,13 @@ def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = Fa
             label.mk_varenummer,
             label.mk_ordrenr,
             label.stand,
-            pieces(group["records"], stk_from_antal),
+            pieces(group, stk_from_antal),
             "X",
             comments,
             "",
             "",
             record.url,
-            ", ".join(group["image_names"]),
+            ", ".join(photo.path.name for photo in group),
         ]
         # Every cell on one line: "Kopiér resultat" pastes the rows as tab-separated
         # lines, so a line break inside a name (pasted from the webshop's page into

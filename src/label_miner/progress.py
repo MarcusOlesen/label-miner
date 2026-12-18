@@ -1,9 +1,9 @@
-"""What the main window says at the top while a batch is worked on: how far it
+"""What the app says while a batch is worked on: how far it
 is, and the one thing to do next. No windows here, so it can be tested alone."""
 
 from dataclasses import dataclass
 
-from ..batch import format_duration
+from .batch import format_duration
 
 
 @dataclass

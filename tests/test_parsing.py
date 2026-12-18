@@ -348,3 +348,13 @@ def test_the_shop_is_searched_in_danish():
 )
 def test_number_and_name(header, number, name):
     assert number_and_name(header) == (number, name)
+
+
+def test_every_design_shows_its_own_fields():
+    """Each design's layout (what the app draws next to the photo) has all the
+    fields the design prints, and no others."""
+    from label_miner.designs import DESIGNS, PLAIN_LAYOUT
+
+    for design in DESIGNS:
+        assert sorted(design.layout.fields()) == sorted(design.fields), design.name
+    assert set(PLAIN_LAYOUT.fields()) == {"mk_varenummer", "varenavn", "mk_ordrenr", "stand"}

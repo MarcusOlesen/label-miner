@@ -8,8 +8,8 @@ from tkinter import ttk
 
 from PIL import Image, ImageTk
 
+from ..progress import count_of
 from ..util import debug_log
-from .next_step import count_of
 from .theme import FONT_BODY, FONT_HEADING, FONT_STRONG, palette, ui_scale, wrap_to_width
 
 
