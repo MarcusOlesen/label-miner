@@ -74,7 +74,7 @@ class SettingsPage(ttk.Frame):
         self._switch("open_excel", "Åbn Excel-filen, når den er gemt")
         self._switch("stk_from_antal", "Brug labelens Antal som STK")
 
-        self._section("Gennemgang")
+        self._section("Hjemmesiden")
         self._switch("shop_lookup", "Slå varer op på hjemmesiden automatisk")
         self._switch("remember_choices", "Husk valgte varer")
         row = self._next_row()

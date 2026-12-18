@@ -523,7 +523,7 @@ class ReviewWindow:
             )
         elif shop_warnings:
             self.price_refresh_status.configure(
-                text="Intet præcist match – vælg en vare herover eller ret felterne.",
+                text="Ingen vare passer præcist – vælg en herover, eller ret felterne.",
                 style="Warning.TLabel",
             )
         else:

@@ -447,7 +447,7 @@ def _look_up(
         ]
     if number_product is not None:
         result.candidates = number_candidates
-        return result, [("variant", "Navnet passer ikke præcist med hjemmesiden – vælg den rigtige vare")]
+        return result, [("variant", "Navnet er ikke helt som på hjemmesiden – vælg den rigtige vare")]
     if name_candidates:
         result.candidates = name_candidates[:5]
         return result, [
@@ -483,7 +483,7 @@ def _number_only(variant: Candidate, item_number: str, part: str) -> tuple[ShopR
         result.price = variant.price
         result.compare_price = variant.compare_price
     return result, [
-        ("by_number", f"Udfyldt ud fra nummeret {item_number} alene. Tjek, at varen passer med labelen.")
+        ("by_number", f"Udfyldt ud fra nummeret {item_number} alene. Tjek, at varen passer til labelen.")
     ]
 
 

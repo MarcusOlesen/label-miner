@@ -107,7 +107,7 @@ class LabelMinerApp:
         self.rereading = 0  # photos being read again in the background
         self.shown_step = None  # see _show_next_step
 
-        self.status = tk.StringVar(value="Indlæser OCR-modellerne…")
+        self.status = tk.StringVar(value="Starter tekstgenkendelsen…")
         # Kept between runs (see settings.py and choices.py). The worker
         # threads read the settings from this dict, never from the window.
         self.settings = load_settings()
@@ -369,7 +369,7 @@ class LabelMinerApp:
     def _retry_load_ocr_engine(self):
         self.boot_retry_button.pack_forget()
         self.boot_problem.pack_forget()
-        self.status.set("Indlæser OCR-modellerne…")
+        self.status.set("Starter tekstgenkendelsen…")
         self.boot_progress.start(50)
         threading.Thread(target=self.load_ocr_engine, daemon=True).start()
 
@@ -450,7 +450,7 @@ class LabelMinerApp:
                 tell(
                     self.root,
                     "Ingen billeder fundet",
-                    "ZIP-filen indeholder ingen understøttede billedformater.",
+                    "Der er ingen billeder i ZIP-filen, som programmet kan læse.",
                 )
                 return
             folder_name, export_dir = derive_source_folder(
@@ -463,7 +463,7 @@ class LabelMinerApp:
                     tell(
                         self.root,
                         "Ingen billeder fundet",
-                        "Ingen af filerne er understøttede billedformater.",
+                        "Ingen af filerne er billeder, programmet kan læse.",
                     )
                 return
             folder_name, export_dir = derive_source_folder(files)
@@ -605,7 +605,7 @@ class LabelMinerApp:
         failed = [record for record in self.records if record.lookup_failed]
         if not failed:
             return
-        self.root.after(0, self.status.set, "Slår labels uden svar fra hjemmesiden op igen…")
+        self.root.after(0, self.status.set, "Søger igen efter de varer, hjemmesiden ikke svarede på…")
         forget_failure(self.price_cache, self.price_cache_lock)
         for record in failed:
             label = replace(record.label)
