@@ -1,5 +1,5 @@
-"""Prints the text of a version's page under Releases: what to download, in
-Danish for the people who use it, and the version's section of CHANGELOG.md.
+"""Prints the text of a version's page under Releases: what to download,
+and the version's section of CHANGELOG.md.
 GitHub shows every line break on that page, so wrapped lines are joined.
 
     python tools/release_notes.py 3.2
@@ -12,18 +12,18 @@ from pathlib import Path
 CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 
 DOWNLOADS = """\
-## Hent Label Miner
+## Download
 
-- **Windows:** hent `Label-Miner-Setup.exe` herunder, og dobbeltklik på den. Siger Windows
-  »Windows beskyttede din pc«, så klik på **Flere oplysninger** og derefter på **Kør alligevel**.
-- **Mac** (med Apple-chip: M1 eller nyere): hent `Label-Miner-Mac.dmg`, åbn den, og træk Label Miner
-  over i Programmer. Første gang skal du åbne **Systemindstillinger → Anonymitet & sikkerhed**
-  og klikke på **Åbn alligevel**.
+- **Windows:** download `Label-Miner-Setup.exe` below and double-click it. If Windows says "Windows
+  protected your PC", click **More info** and then **Run anyway**.
+- **Mac** (with an Apple chip: M1 or newer): download `Label-Miner-Mac.dmg`, open it, and drag Label
+  Miner to Applications. The first time, open **System Settings → Privacy & Security** and click
+  **Open Anyway**.
 
-Har du allerede Label Miner, bliver den opdateret, og dine indstillinger bliver husket.
-Vejledningen er `Label-Miner-Vejledning.pdf`.
+If you already have Label Miner, it is updated and your settings are kept. The manual,
+`Label-Miner-Vejledning.pdf`, is in Danish and has the same steps.
 
-## Nyt i denne version (på engelsk)
+## What's new
 """
 
 
