@@ -867,7 +867,7 @@ def build_story(export_rows):
                     [
                         [
                             "Alle felter er læst: nummer, navn, MK-ordrenummer og stand (og Antal på "
-                            "den nye label)",
+                            "den nye label, når <i>Brug labelens Antal som STK</i> er slået til)",
                             "et felt mangler → Gennemse",
                         ],
                         ["STAND er A, B eller C", "fx »AP« → Gennemse"],
