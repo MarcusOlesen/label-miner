@@ -1,5 +1,6 @@
 """Prints the text of a version's page under Releases: what to download, in
 Danish for the people who use it, and the version's section of CHANGELOG.md.
+GitHub shows every line break on that page, so wrapped lines are joined.
 
     python tools/release_notes.py 3.2
 """
@@ -22,8 +23,25 @@ DOWNLOADS = """\
 Har du allerede Label Miner, bliver den opdateret, og dine indstillinger bliver husket.
 Vejledningen er `Label-Miner-Vejledning.pdf`.
 
-## What's new
+## Nyt i denne version (på engelsk)
 """
+
+
+def unwrap(text: str) -> str:
+    """Join each wrapped line to the one before it: a new paragraph, list item,
+    heading, table row or code block starts its own line."""
+    lines, in_code = [], False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+        starts_own = not stripped or in_code or stripped.startswith(("```", "#", "|", "- ", "* ", "> "))
+        previous = lines[-1].strip() if lines else ""
+        if not starts_own and previous and not previous.startswith(("```", "#", "|")):
+            lines[-1] = f"{lines[-1].rstrip()} {stripped}"
+        else:
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def section(changelog: str, version: str) -> str:
@@ -38,5 +56,5 @@ def section(changelog: str, version: str) -> str:
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    print(DOWNLOADS)
-    print(section(CHANGELOG.read_text(encoding="utf-8"), sys.argv[1]))
+    print(unwrap(DOWNLOADS))
+    print(unwrap(section(CHANGELOG.read_text(encoding="utf-8"), sys.argv[1])))

@@ -21,5 +21,12 @@ def test_only_the_versions_own_section():
         release_notes.section(changelog, "2")
 
 
+def test_wrapped_lines_are_joined():
+    text = "## Heading\n- One item\n  wrapped\n  - A detail\n    wrapped\n\nA paragraph\nwrapped.\n"
+    assert release_notes.unwrap(text) == (
+        "## Heading\n- One item wrapped\n  - A detail wrapped\n\nA paragraph wrapped."
+    )
+
+
 def test_this_version_is_in_the_changelog():
     assert release_notes.section((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), __version__)
