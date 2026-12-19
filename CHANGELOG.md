@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.0 - 2026-12-19
+- A new window, built from the ground up and the same on Windows and the Mac. Everything happens in it:
+  choosing photos, following the reading, reviewing and copying the result.
+- Two designs to choose between in the settings. In "Label", what was read is shown as the label
+  itself, and you correct it there. In "Classic", the labels are in a list and you correct them in
+  fields.
+- The result is shown as the rows that go into Google Sheets. Click a row to correct its label; the
+  Excel file is saved again by itself.
+- The search follows the label: correct a letter in the number or name, and the search has it too. You
+  can still search for something else without changing the label. A search only offers products to
+  pick; one that finds nothing changes nothing.
+- When the number has been corrected but the price is still the old number's, "Godkend" says so first.
+- Easier to review from the keyboard: Enter approves, 1-9 picks a product, and the arrow keys go to
+  the next or previous label.
+- "Auto", "Lyst" and "Mørkt" are still in the settings, and so is forgetting the remembered products.
+- A new manual that begins with the five steps of everyday use. The details come after.
+- Clearer Danish throughout the app.
+- A damaged entry among the remembered products no longer makes every photo of its label fail.
+- On a Mac, photos can't be dropped on the app's icon in this version. Drop them in the window.
+
 ## 3.3 - 2026-12-17
 - The app follows the computer's dark or light setting, even when it changes by itself in the
   evening. "Lyst eller mørkt" in the settings can still fix it to one of them. Anyone who has
