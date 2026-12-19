@@ -28,13 +28,14 @@ from ..pipeline import LabelReader
 from ..session import BatchSession, StaleLabelError
 from ..settings import ALLOWED_VALUES, DEFAULTS, load_settings, save_settings
 from ..shop import Shop
-from ..system import IS_MAC, is_dark, open_file, show_appearance, show_in_folder
+from ..system import IS_MAC, is_dark, open_file, show_appearance, show_in_folder, work_area
 from ..util import DEBUG, REPO_ROOT, debug_log, resource_path
 from .server import Server
 
 # The window before the page is drawn: the page's own background (see
 # static/label.css), so it doesn't flash white
 BACKGROUND = {"dark": "#131516", "light": "#e4e7ea"}
+SIZE, SMALLEST = (1200, 800), (960, 640)
 # Changes are gathered for this long before the page is told: photos are read
 # a few at a time, and one message with three is better than three
 GATHER_SECONDS = 0.05
@@ -488,15 +489,23 @@ DANISH = {
 }
 
 
+def fitted(size: tuple[int, int], area: tuple[int, int] | None) -> tuple[int, int]:
+    """As large as ``size``, but no larger than the screen has room for: the
+    buttons are at the bottom of the window."""
+    return (min(size[0], area[0]), min(size[1], area[1])) if area else size
+
+
 def main() -> None:
+    area = work_area()
+    width, height = fitted(SIZE, area)
     api = Api([argument for argument in sys.argv[1:] if not argument.startswith("--")])
     api._window = webview.create_window(
         "Label Miner",
         url=api._server,
         js_api=api,
-        width=1200,
-        height=800,
-        min_size=(960, 640),
+        width=width,
+        height=height,
+        min_size=fitted(SMALLEST, area),
         background_color=BACKGROUND[api._theme()],
         text_select=True,
     )

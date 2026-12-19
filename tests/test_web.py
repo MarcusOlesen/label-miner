@@ -295,6 +295,12 @@ def test_remembered_products_can_be_forgotten(make_api, monkeypatch):
     assert saved == [{}] and api.remembered_choices() == {"remembered": 0}
 
 
+def test_the_window_is_no_larger_than_the_screen():
+    assert web_app.fitted((1200, 800), (1920, 1032)) == (1200, 800)
+    assert web_app.fitted((1200, 800), (1280, 672)) == (1200, 672)  # 1920 x 1080 at 150 %
+    assert web_app.fitted((1200, 800), None) == (1200, 800)
+
+
 def test_only_the_webshop_is_opened(make_api, monkeypatch):
     opened = []
     monkeypatch.setattr(web_app.webbrowser, "open", opened.append)

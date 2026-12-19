@@ -114,8 +114,13 @@
   .question { margin-bottom: 16px; }
   .question h2 { font: var(--title); }
   .question p { color: var(--text-2); font-size: 15px; line-height: 22px; max-width: 44em; }
-  .work { display: grid; grid-template-columns: minmax(250px, 340px) minmax(230px, 1fr); gap: 24px; align-items: start; }
+  .work { display: grid; grid-template-columns: minmax(250px, min(340px, 46%)) minmax(230px, 1fr); gap: 24px; align-items: start; }
   .beside { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .region-offers { container-type: inline-size; }
+  @container (max-width: 340px) { /* room for the names: the border and the number show which is picked */
+    .offer { --picture: 40px; grid-template-columns: 22px var(--picture) 1fr; }
+    .offer-tick { display: none; }
+  }
   .region-offers h3 { font: var(--heading); margin-bottom: 8px; }
   .offer-text b { font-size: 15px; line-height: 20px; }
   .region-footer, .region-checks { flex: none; }

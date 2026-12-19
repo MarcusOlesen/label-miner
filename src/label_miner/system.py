@@ -50,6 +50,30 @@ def is_dark() -> bool:
     return True
 
 
+def work_area() -> tuple[int, int] | None:
+    """The main screen without the taskbar, or the Mac's menu bar and Dock, in
+    the units windows are sized in: on a laptop set to 150 % there is room for
+    1280 x 672, not 1920 x 1008. None if it can't be told."""
+    with contextlib.suppress(Exception):
+        if IS_MAC:
+            from AppKit import NSScreen
+
+            size = NSScreen.mainScreen().visibleFrame().size
+            return int(size.width), int(size.height)
+        if IS_WINDOWS:
+            import ctypes
+            from ctypes import wintypes
+
+            SPI_GETWORKAREA = 48
+            area = wintypes.RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(area), 0):
+                # 96, and the area already divided, as long as the program
+                # hasn't said that it scales by itself
+                scale = ctypes.windll.user32.GetDpiForSystem() / 96
+                return int((area.right - area.left) / scale), int((area.bottom - area.top) / scale)
+    return None
+
+
 def show_appearance(window, appearance: str) -> None:
     """Give a pywebview window's frame - on a Mac, everything the system draws
     for the app - the look of the setting "appearance"; "system" follows the
