@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.0.1 - 2026-12-19
+- The window opens no larger than the screen has room for. On a small laptop screen, its bottom with
+  "Godkend" could be below the edge.
+- In the design "Label", products' names are no longer broken in the middle of words when the window is
+  small.
+- The message about too many searches says to search again, instead of naming a button that isn't there
+  any more.
+- In the design "Classic", the number in the result is called "MK varenr.". "Varenummer" is another
+  column in the Excel file.
+- The manual says what the Excel file is called and when Antal must be read. Its picture of "Classic" no
+  longer has a white box on the label.
+
 ## 4.0 - 2026-12-19
 - A new window, built from the ground up and the same on Windows and the Mac. Everything happens in it:
   choosing photos, following the reading, reviewing and copying the result.

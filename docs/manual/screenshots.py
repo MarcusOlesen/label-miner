@@ -112,6 +112,16 @@ def open_label(app, number, key="photo"):
     time.sleep(0.6)
 
 
+def wait_for_review(app):
+    """The label is open with its photo and suggestions, and nothing is cut:
+    the real mouse may have been over the window and drawn on the photo."""
+    app.wait("document.querySelector('.offer-image img')?.complete")
+    app.wait("!document.querySelector('.photo-message').textContent")
+    time.sleep(1)
+    app.js("document.querySelector('.photo-tools [data-key=\"undo\"]')?.click()")
+    app.wait("document.querySelector('.photo-cut').hidden")
+
+
 def start_and_settings():
     with AppWindow([sys.executable, HERE / "demo_app.py"], WINDOW) as app:
         app.wait("!document.querySelector('.spinner')")
@@ -153,8 +163,7 @@ def whole_batch(folder):
 
         app.resize(*REVIEW)
         app.click('[data-key="review"]')
-        app.wait("document.querySelector('.offer-image img')?.complete")
-        time.sleep(1)
+        wait_for_review(app)
         image = app.shot()
         save("readme_review_window", for_readme(image))
         save("10_design_label", image)
@@ -268,8 +277,7 @@ def classic(folder):
     with demo_app("native", folder, REVIEW) as app:
         app.wait("document.querySelector('.tally') && !document.querySelector('.bar')")
         app.click('[data-key="review"]')
-        app.wait("document.querySelector('.offer-image img')?.complete")
-        time.sleep(1)
+        wait_for_review(app)
         save("11_design_classic", app.shot())
 
 
