@@ -314,6 +314,10 @@ def detail_pages():
             "Rækkerne havnede i de forkerte kolonner",
             f"Fortryd (Ctrl+Z, på Mac ⌘Z), klik i kolonne A, og sæt ind igen. {link('trin5', 'Se trin 5')}",
         ],
+        [
+            "Der står »OBS: ikke alle billeder af varen er gennemset« i en række",
+            "Et af billederne af varen blev sprunget over. Klik på rækken, og gennemse det.",
+        ],
         ["En forkert vare blev godkendt", f"Klik på rækken, og ret den. {link('ret', 'Se hvordan')}"],
         [
             "Der står »Godkend alligevel«",

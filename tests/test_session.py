@@ -382,3 +382,13 @@ def test_an_error_in_the_last_lookup_does_not_stop_the_batch(make, monkeypatch):
     assert statuses(session) == ["review"]
     session.skip(0)
     assert session.settled and session.exported
+
+
+def test_a_row_opens_the_photo_that_is_not_checked(make):
+    session = make(a_record("a.jpg"), a_record("b.jpg", VARIANT))
+    session.skip(1)
+    [row] = session.overview()["sheet"]["rows"]
+    assert (row["photos"], row["opens"], row["skipped"]) == ([0, 1], 1, True)
+    session.approve(1, session.open(1)["revision"], {"price": "5 kr"})
+    [row] = session.overview()["sheet"]["rows"]
+    assert (row["opens"], row["cells"][7], row["skipped"]) == (1, "5 kr", False)  # the row is from it

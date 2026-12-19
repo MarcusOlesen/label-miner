@@ -252,7 +252,7 @@ def _stk_note(records: list[Record], stk_from_antal: bool) -> str:
     return "OBS: flere billeder af samme vare med Antal – tjek STK"
 
 
-def _main_record(group: list[Record]) -> Record:
+def main_record(group: list[Record]) -> Record:
     """The photo that gives its row the name, price and link: an approved
     one before one that was skipped, and then one with a price."""
     return min(group, key=lambda record: (bool(record.warnings), not record.price))
@@ -294,7 +294,7 @@ def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = Fa
     """
     rows = [[batch_name] + [""] * (len(EXCEL_COLUMNS) - 1)]
     for group in item_groups(records):
-        record = _main_record(group)
+        record = main_record(group)
         label = record.label
         stk_note = _stk_note(group, stk_from_antal)
         comments = " | ".join(value for value in (record.price, _unchecked_note(group), stk_note) if value)

@@ -150,6 +150,9 @@ pip install -e .[ocr,gui] -c requirements.txt   # the OCR engine (RapidOCR, mode
 python -m label_miner                           # start the app (--debug prints what it reads)
 ```
 
+Errors are written to `label-miner.log`, also by the installed programs: in `%APPDATA%\Label Miner` on
+Windows, and `~/Library/Application Support/Label Miner` on a Mac.
+
 ## Project layout
 
 ```

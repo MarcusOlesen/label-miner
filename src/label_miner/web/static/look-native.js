@@ -130,5 +130,5 @@ function table({ state, actions }) {
   return h("div.table", { "data-scroll": "table" }, h("table", {},
     h("thead", {}, h("tr", {}, COLUMNS.map(([index, name]) => h("th", { class: index === 5 ? "number" : "" }, name)))),
     h("tbody", {}, state.batch.sheet.rows.map((item, number) =>
-      h("tr.item", { class: item.skipped ? "skipped" : "", onclick: () => actions.open(item.photos[0]) }, COLUMNS.map(cell(item, number)))))));
+      h("tr.item", { class: item.skipped ? "skipped" : "", onclick: () => actions.open(item.opens) }, COLUMNS.map(cell(item, number)))))));
 }

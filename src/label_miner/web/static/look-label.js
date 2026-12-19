@@ -134,6 +134,6 @@ function sheet({ state, actions }) {
     h("tbody", {},
       h("tr", {}, h("th", {}, "1"), h("td", { colspan: String(columns.length) }, h("b", {}, title))),
       h("tr.names", {}, h("th", {}, "2"), columns.map((name) => h("td", {}, name))),
-      rows.map((row, index) => h("tr.item", { class: row.skipped ? "skipped" : "", onclick: () => actions.open(row.photos[0]) },
+      rows.map((row, index) => h("tr.item", { class: row.skipped ? "skipped" : "", onclick: () => actions.open(row.opens) },
         h("th", {}, String(index + 3)), row.cells.map(cell(row, index)))))));
 }

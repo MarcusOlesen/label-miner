@@ -521,6 +521,10 @@ class BatchSession:
                 {
                     "cells": row,
                     "photos": [numbers[id(record)] for record in group],
+                    # The one to look at: one that isn't checked, else the one the row is from
+                    "opens": numbers[
+                        id(next((r for r in group if r.warnings), None) or batch.main_record(group))
+                    ],
                     "skipped": any(record.warnings for record in group),
                 }
                 for row, group in zip(rows[1:], groups, strict=True)

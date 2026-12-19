@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.1 - 2026-12-19
+- When the number is corrected after a product was picked, "Godkend" asks first. Before, the label could be
+  approved with the old number's product, price and link, and the product was remembered for the new number.
+  The same goes for a product found by searching for another number than the label's.
+- "Godkend" also asks when the number, the name or the order number has been emptied.
+- When several photos of one item become one row and one of them was skipped, the row keeps the approved
+  photo's price, and its comment says that not every photo has been reviewed. Clicking the row opens the
+  skipped one. Before, the comment or the price could be missing.
+- "Åbn Excel-filen, når den er gemt" works again. It did nothing in 4.0.
+- An unexpected error while products are looked up again no longer leaves the batch reading for good.
+- Errors are written to a small log file, `label-miner.log`, next to the settings. It stays on the computer.
+
 ## 4.0.1 - 2026-12-19
 - The window opens no larger than the screen has room for. On a small laptop screen, its bottom with
   "Godkend" could be below the edge.
