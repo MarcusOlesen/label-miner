@@ -445,7 +445,7 @@ DANISH = {
     "cocoa.menu.cut": "Klip",
     "cocoa.menu.copy": "Kopiér",
     "cocoa.menu.paste": "Sæt ind",
-    "cocoa.menu.selectAll": "Vælg alt",
+    "cocoa.menu.selectAll": "Vælg alle",
     "windows.fileFilter.allFiles": "Alle filer",
     "windows.fileFilter.otherFiles": "Andre filer",
 }
