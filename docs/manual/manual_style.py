@@ -146,7 +146,9 @@ def picture(name, width):
     jpg = SHOTS / "jpg" / f"{name}.jpg"
     if not jpg.exists() or jpg.stat().st_mtime < png.stat().st_mtime:
         jpg.parent.mkdir(exist_ok=True)
-        PILImage.open(png).convert("RGB").save(jpg, quality=90, optimize=True)
+        image = PILImage.open(png).convert("RGB")
+        image.thumbnail((1600, 1600), PILImage.Resampling.LANCZOS)
+        image.save(jpg, quality=90, optimize=True)
     w, h = PILImage.open(jpg).size
     img = Image(str(jpg), width=width, height=width * h / w)
     img.hAlign = "LEFT"

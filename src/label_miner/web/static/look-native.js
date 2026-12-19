@@ -1,4 +1,4 @@
-// The look "Liste": the computer's own look. The labels in a list at the
+// The look "Classic": the computer's own look. The labels in a list at the
 // side, the photo in the middle, the question, the products and the fields to
 // the right.
 

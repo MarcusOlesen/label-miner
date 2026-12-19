@@ -30,7 +30,7 @@ publishes nothing.
 The PDF is kept in git. Building it takes screenshots of the app, so it needs Windows:
 
 ```powershell
-pip install -r requirements.txt reportlab
+pip install -r requirements.txt reportlab websocket-client
 pip install -e . --no-deps
 python docs\manual\make_manual.py
 ```

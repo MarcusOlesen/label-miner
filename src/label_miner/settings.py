@@ -29,7 +29,7 @@ DEFAULTS = {
     # "dark", "light" or "system": as the computer is set (see theme.look)
     "appearance": "system",
     # Which of the two new looks the window has, while both are tried out:
-    # "label" ("Label" in the settings) or "native" ("Liste")
+    # "label" ("Label" in the settings) or "native" ("Classic")
     "look": "label",
 }
 

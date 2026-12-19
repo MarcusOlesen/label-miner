@@ -4,7 +4,7 @@ A desktop app for Windows and the Mac that reads the price labels on photos of f
 shop's webshop and exports a spreadsheet: a batch of photos becomes rows ready to paste into the
 shop's Google Sheet. It only asks a person about the labels it isn't sure of.
 
-![The review window: one plain question, the webshop's suggestions as picture cards, and the photo zoomed in on the label](docs/images/review-window.png)
+![A label in review: one plain question, the photo zoomed in on the label, what was read set as the same label, and the webshop's suggestions with pictures](docs/images/review-window.png)
 
 It is the first half of a two-step workflow at a furniture outlet. Label Miner fills the sheet from
 photos of incoming items; [Label Printer](https://github.com/MarcusOlesen/label-printer) prints the price labels from
@@ -12,8 +12,10 @@ that sheet.
 
 ## Download
 
-**[Download the latest version](https://github.com/MarcusOlesen/label-miner/releases/latest)** -
-`Label-Miner-Setup.exe` for Windows, `Label-Miner-Mac.dmg` for a Mac with an Apple chip (M1 or newer).
+These always download the [latest release](https://github.com/MarcusOlesen/label-miner/releases/latest):
+
+- **Windows:** [Label-Miner-Setup.exe](https://github.com/MarcusOlesen/label-miner/releases/latest/download/Label-Miner-Setup.exe)
+- **Mac** with an Apple chip (M1 or newer): [Label-Miner-Mac.dmg](https://github.com/MarcusOlesen/label-miner/releases/latest/download/Label-Miner-Mac.dmg)
 
 The programs aren't signed with a paid certificate, so Windows and the Mac both warn the first time.
 The downloads page and the [manual](docs/Label-Miner-Vejledning.pdf) (in Danish) say what to click.
@@ -83,7 +85,7 @@ STAND: B
   (number and name) before comes first, already selected (`choices.py`) - a suggestion only.
   Nothing is saved until the user presses "Godkend".
 
-![The main window after a batch: the panel at the top says that seven labels are waiting for review, and the list shows every photo with its status, product and price](docs/images/main-window.png)
+![A batch that has been read: every photo is shown as the label on it, marked ready with its price, or with the question to review](docs/images/main-window.png)
 
 ## Results
 
@@ -183,7 +185,7 @@ src/label_miner/
       parts.js          what both looks share
       look-label.js     the look "Label" (label.css): the label is set as its design says, and
                         corrected there. A new design's Layout in designs.py is all it needs
-      look-native.js    the look "Liste" (native.css): a list, the photo and fields
+      look-native.js    the look "Classic" (native.css): a list, the photo and fields
       label.js          a label drawn from its Layout
       photo.js          the photo: zoom, turn, cut
   ui/             the old Tkinter windows (python -m label_miner.ui):

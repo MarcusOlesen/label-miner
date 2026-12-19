@@ -172,9 +172,9 @@ def build_facit():
         Paragraph("Øvelse: 12 labels – facit", G.TITLE),
         G.p(
             f"Åbn Label Miner, vælg <b>Øvelse.zip</b>, og gennemse de labels, programmet spørger om. "
-            f"Sammenlign bagefter med facit herunder. {auto} af de 12 bliver OK af sig selv – de "
-            f"andre {12 - auto} skal du tage stilling til. Se også vejledningen (knappen "
-            "<b>?&nbsp;Hjælp</b>).",
+            f"Sammenlign bagefter med facit herunder. {auto} af de 12 bliver klar af sig selv – de "
+            f"andre {12 - auto} skal du tage stilling til. Se også vejledningen (under "
+            "<b>⚙</b> → <b>Vejledning</b>).",
             M.LEAD,
         ),
         Spacer(1, 4),
