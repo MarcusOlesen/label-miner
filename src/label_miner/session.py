@@ -257,7 +257,7 @@ class BatchSession:
         with self._lock:
             photo = self._photo(number)
             if photo.revision != revision or photo.edit is None or photo.searching:
-                raise StaleLabelError("Labelen er ændret siden. Se den igennem igen.")
+                raise StaleLabelError("Labelen er ændret siden. Gennemse den igen.")
             photo.edit.update(fields)
             checks = [c for c in photo.edit.checks() if c.blocking or c.code not in confirmed]
             if checks:

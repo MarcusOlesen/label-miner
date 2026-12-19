@@ -120,7 +120,7 @@ export function done(context) {
 }
 
 // The columns of the file that say something about the item, by their place in it
-const COLUMNS = [[1, "Varenavn"], [2, "Varenummer"], [3, "Ordrenummer"], [4, "Stand"], [5, "STK"], [7, "Pris / kommentar"]];
+const COLUMNS = [[1, "Varenavn"], [2, "MK varenr."], [3, "Ordrenummer"], [4, "Stand"], [5, "STK"], [7, "Pris / kommentar"]];
 
 function table({ state, actions }) {
   const cell = (item, number) => ([index]) =>

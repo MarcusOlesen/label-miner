@@ -117,7 +117,7 @@ def _ask_once(session, query: str, variables: dict) -> dict:
     if status in (429, 430):
         raise ShopBusyError(
             f"hjemmesiden har fået for mange søgninger på kort tid (HTTP {status}). Vent et minut, "
-            "og tryk »Søg på hjemmesiden igen«."
+            "og søg igen."
         )
     if status >= 500:
         raise ShopBusyError(f"hjemmesiden svarer ikke lige nu (HTTP {status})")
