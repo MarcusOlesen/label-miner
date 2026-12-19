@@ -27,8 +27,8 @@ with open(os.path.join(SRC, "label_miner", "__init__.py"), encoding="utf-8") as 
     VERSION = re.search(r'__version__ = "(.+)"', file.read()).group(1)
 
 # Packages that load data files or import modules dynamically, and have no
-# pyinstaller-hooks-contrib hook to collect them. (onnxruntime, cv2, sv_ttk
-# and tkinterdnd2 do have one.)
+# pyinstaller-hooks-contrib hook to collect them. (onnxruntime, cv2 and
+# webview do have one.)
 NEEDS_COLLECT_ALL = [
     "pi_heif",
     "rapidocr",  # its OCR models, default configs and lazily imported engines
@@ -36,7 +36,7 @@ NEEDS_COLLECT_ALL = [
 
 datas = []
 binaries = []
-hiddenimports = ["label_miner.ui.app"]
+hiddenimports = ["label_miner.web.app"]
 
 # RapidOCR can also run on PyTorch, Paddle, OpenVINO, TensorRT and MNN, but
 # the app only uses onnxruntime (see ocr.create_ocr_engine). collect_all would
@@ -61,6 +61,11 @@ EXCLUDES = UNUSED_RAPIDOCR_ENGINES + [
     "jedi",
     "IPython",
     "tensorboard",
+    # The old windows (label_miner.ui), which the app no longer opens
+    "tkinter",
+    "_tkinter",
+    "sv_ttk",
+    "tkinterdnd2",
 ]
 
 
@@ -73,6 +78,10 @@ for package_name in NEEDS_COLLECT_ALL:
     datas += package_datas
     binaries += package_binaries
     hiddenimports += [name for name in package_hiddenimports if not is_excluded(name)]
+
+# The page in the window, its fonts and their licences
+WEB = os.path.join("label_miner", "web", "static")
+datas += [(os.path.join(SRC, WEB), WEB)]
 
 # util.resource_path() looks for these at the root of the bundle.
 datas += [(ICON, "."), (MANUAL, ".")]
@@ -90,10 +99,16 @@ for package_name in (
     "pi-heif",
     "requests",
     "openpyxl",
-    "sv-ttk",
-    "tkinterdnd2",
+    "pywebview",
+    "pythonnet",  # Windows only, like clr_loader
+    "clr_loader",
+    "bottle",
 ):
-    for file in metadata.files(package_name) or ():
+    try:
+        files = metadata.files(package_name) or ()
+    except metadata.PackageNotFoundError:
+        continue
+    for file in files:
         # In the package's metadata, or at the top of the package itself
         in_metadata = ".dist-info" in file.parts[0]
         is_licence = re.match(r"(licen[cs]e|copying|notice|thirdpartynotices)", file.name, re.IGNORECASE)

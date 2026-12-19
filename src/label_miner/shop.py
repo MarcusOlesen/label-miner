@@ -453,6 +453,7 @@ def _look_up(
         if certain:
             result.varenavn = sku_variant.name
             result.url = sku_variant.url
+            result.match = replace(sku_variant, found_by="nummer")
             if part:
                 return result, []  # a part never gets a price
             result.price = sku_variant.price
@@ -537,7 +538,7 @@ def _name_agrees(label_tokens: list[str], product: Product, variant: Candidate) 
 def _number_only(variant: Candidate, item_number: str, part: str) -> tuple[ShopResult, list[Warning]]:
     """The lookup for a number without a name: there is no name to check
     the product against, so the user always confirms it."""
-    result = ShopResult(varenavn=variant.name, url=variant.url)
+    result = ShopResult(varenavn=variant.name, url=variant.url, match=replace(variant, found_by="nummer"))
     if not part:  # a part never gets a price
         result.price = variant.price
         result.compare_price = variant.compare_price

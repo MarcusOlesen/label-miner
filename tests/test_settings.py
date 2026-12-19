@@ -45,6 +45,7 @@ def test_the_defaults():
         "open_excel": False,
         "remember_choices": True,
         "appearance": "system",
+        "look": "label",
     }
 
 

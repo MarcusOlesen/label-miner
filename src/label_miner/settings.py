@@ -28,10 +28,13 @@ DEFAULTS = {
     "remember_choices": True,
     # "dark", "light" or "system": as the computer is set (see theme.look)
     "appearance": "system",
+    # Which of the two new looks the window has, while both are tried out:
+    # "label" (direction B, "Labelen") or "native" (direction A, "Hjemme")
+    "look": "label",
 }
 
 # Settings that only take some values; anything else means the default
-ALLOWED_VALUES = {"appearance": {"system", "dark", "light"}}
+ALLOWED_VALUES = {"appearance": {"system", "dark", "light"}, "look": {"label", "native"}}
 
 
 def settings_path() -> Path:

@@ -8,7 +8,7 @@ calls only when the user presses "Godkend" and ``checks`` has nothing to say
 that the user hasn't answered.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .parsing import MISSING_FIELD_NAMES, PART_SUFFIX_RE, VALID_STANDS, WHITESPACE_RE, item_part, part_note
 from .records import EDITABLE_FIELDS, Candidate, Record, ShopResult, Warning
@@ -55,12 +55,9 @@ class LabelEdit:
         self.answer: SearchAnswer | None = None
         self.fields = self._one_line(record.editable_fields())
         self._warnings = list(record.warnings)
-        self._searched: ShopResult | None = None
-        # The number and name the suggestions were found for
-        self._searched_for = self._number_and_name()
-        # The price the program filled in itself: replaced when another
-        # product is found, where a price the user typed is kept
-        self._auto_price = self.fields["price"]
+        # The number the record's price and link were found for
+        self._found_for = self.fields["mk_varenummer"]
+        self._found_price = self.fields["price"]
         self._before_choice: dict[str, str] = {}
         # The label's own number and name, before a picked product's replaced them
         self._label_number = self._label_name = ""
@@ -101,16 +98,6 @@ class LabelEdit:
         or the label as it was read says so."""
         return item_part(*self._number_and_name()) or self.record.label.part
 
-    @property
-    def outdated(self) -> bool:
-        """Whether the suggestions are for another number or name than the
-        fields say now, so a new search makes sense."""
-        picked = self.candidates[self.selected] if self.selected is not None else None
-        number, name = self._number_and_name()
-        if picked is not None and name == WHITESPACE_RE.sub(" ", picked.name).strip():
-            name = self._label_name
-        return (self._label_number_of(number), name) != self._searched_for
-
     # ---- Picking a product --------------------------------------------------
 
     def pick(self, index: int) -> None:
@@ -122,25 +109,20 @@ class LabelEdit:
             self.fields["varenavn"] = self._before_choice["varenavn"]
             self._correct_number("")
             self.fields["price"] = self._before_choice["price"]
-            self._auto_price = self._before_choice["auto_price"]
             return
         if self.selected is None:
             self._label_number, self._label_name = self._number_and_name()
             self._before_choice = {
                 "varenavn": self.fields["varenavn"],
                 "price": self.fields["price"],
-                "auto_price": self._auto_price,
             }
         self._correct_number(candidate.right_number)
         # Before the name is replaced: the part may only be in the label's
         # name ("2/2 Vega ..."), never in the shop's
         part = self.part
         self.fields["varenavn"] = WHITESPACE_RE.sub(" ", candidate.name).strip()
-        self._fill_price(price_text(candidate.price, candidate.compare_price, part))
+        self.fields["price"] = price_text(candidate.price, candidate.compare_price, part)
         self.selected = index
-
-    def _fill_price(self, price: str) -> None:
-        self.fields["price"] = self._auto_price = price.strip()
 
     def _correct_number(self, right_number: str) -> None:
         """The picked product's number instead of a mistyped one, keeping its
@@ -160,35 +142,43 @@ class LabelEdit:
 
     # ---- Searching the webshop again ----------------------------------------
 
-    def searched(self, result: ShopResult, warnings: list[Warning]) -> None:
-        """The answer to a search for the number and name in the fields. A
-        search that failed changes nothing."""
-        shop_message = next((warning.message for warning in warnings if warning.category == "shop"), "")
-        if shop_message and not result.varenavn:
-            self.answer = SearchAnswer(shop_message)
+    @property
+    def own_words(self) -> tuple[str, str]:
+        """The number and name as the label has them, not a picked product's:
+        what to search for."""
+        number, name = self._number_and_name()
+        if self.selected is None:
+            return number, name
+        if name == WHITESPACE_RE.sub(" ", self.candidates[self.selected].name).strip():
+            name = self._label_name
+        return self._label_number_of(number), name
+
+    def searched(self, number: str, name: str, result: ShopResult, warnings: list[Warning]) -> None:
+        """The webshop's answer to a search for ``number`` and ``name``, which
+        need not be the label's own. It only gives other products to pick
+        from - one that is certain is picked already - and a search that failed
+        or found nothing changes nothing."""
+        message = next((warning.message for warning in warnings if warning.category == "shop"), "")
+        found = [result.match] if result.match is not None else list(result.candidates)
+        if not found:
+            self.answer = SearchAnswer(message or "Ingen varer passer. Prøv med færre ord.")
             return
-        price = price_text(result.price, result.compare_price, self.part)
-        if result.varenavn:
-            self.fields["varenavn"] = WHITESPACE_RE.sub(" ", result.varenavn).strip()
-            self._fill_price(price)
-        elif self.fields["price"] == self._auto_price:
-            # The product found before isn't this one, so neither is its price
-            self._fill_price(price)
-        self._searched = result
-        self._warnings = [w for w in self.record.warnings if w.category not in SHOP_WARNING_CATEGORIES]
-        self._warnings += warnings
-        self.candidates = list(result.candidates)
-        self.selected = None
-        self._corrected_number = ""
-        self._searched_for = self._number_and_name()
-        if shop_message:
-            self.answer = SearchAnswer(shop_message)
-        elif any(warning.category == "by_number" for warning in warnings):
-            self.answer = SearchAnswer("Udfyldt ud fra nummeret – tjek, at det er den rigtige vare.")
-        elif warnings:
-            self.answer = SearchAnswer("Ingen vare passer præcist – vælg en af varerne, eller ret felterne.")
+        own_words = self.own_words
+        if self.selected is not None:
+            self.pick(self.selected)
+        if number != own_words[0]:
+            # What is said about a mistyped number is about the one searched for
+            found = [replace(candidate, right_number="") for candidate in found]
+        self.candidates = found
+        if (number, name) == own_words:
+            self._warnings = [w for w in self.record.warnings if w.category not in SHOP_WARNING_CATEGORIES]
+            self._warnings += warnings
+        certain = result.match is not None and not any(w.category == "by_number" for w in warnings)
+        if certain:
+            self.pick(0)
+            self.answer = SearchAnswer(message or "Nummer og navn passer på denne vare.", ok=not message)
         else:
-            self.answer = SearchAnswer("Varen er fundet, og prisen er opdateret.", ok=True)
+            self.answer = SearchAnswer("Vælg den vare, der passer til labelen.")
 
     # ---- Approving ----------------------------------------------------------
 
@@ -210,6 +200,15 @@ class LabelEdit:
                 found.append(
                     Check("antal", "Tjek Antal", "Antal skal være et tal, fx 2 – eller tomt.", "antal", True)
                 )
+        if self._price_is_another_products:
+            found.append(
+                Check(
+                    "old_price",
+                    "Prisen hører til det gamle nummer",
+                    "Du har rettet nummeret. Søg på hjemmesiden igen, eller ret prisen.",
+                    "price",
+                )
+            )
         if self.candidates and self.selected is None and not self.fields["price"] and not self.part:
             found.append(
                 Check(
@@ -219,6 +218,17 @@ class LabelEdit:
                 )
             )
         return found
+
+    @property
+    def _number_changed(self) -> bool:
+        return self.selected is None and self.fields["mk_varenummer"] != self._found_for
+
+    @property
+    def _price_is_another_products(self) -> bool:
+        """Whether the price is still the one found for the number before the
+        user corrected it."""
+        is_found_price = self.fields["price"] and self.fields["price"] == self._found_price
+        return bool(self._number_changed and self.record.url and is_found_price and not self.part)
 
     def apply(self) -> tuple[str, str, Candidate] | None:
         """Write the label to its record: it is approved. Returns the choice to
@@ -231,9 +241,9 @@ class LabelEdit:
             picked = self.candidates[self.selected]
             choice = (self._label_number_of(fields["mk_varenummer"]), self._label_name, picked)
             self.record.url = picked.url
-        elif self._searched is not None:
-            self.record.url = self._searched.url
-            self.record.compare_price = self._searched.compare_price
+            self.record.compare_price = picked.compare_price
+        elif self._number_changed:
+            self.record.url = ""  # it is another product's
         self.record.update_fields(fields)
         self.record.candidates = []
         self.record.warnings = []

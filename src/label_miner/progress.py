@@ -79,6 +79,8 @@ def next_step(batch: Batch) -> NextStep:
             "ok",
             ("copy", "open", "again"),
         )
+    if batch.saves_excel:
+        return NextStep("Gemmer Excel-filen", "Det tager et øjeblik.")
     return NextStep(
         "Klar til at kopiere",
         f"Kopiér resultatet, og sæt det ind i Google Sheets.{skipped}",

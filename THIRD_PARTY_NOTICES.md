@@ -17,9 +17,20 @@ which users install themselves with pip. The programs on the
 | [pi-heif](https://github.com/bigcat88/pillow_heif) | BSD-3-Clause (bundled libraries: see below) | iPhone photos (HEIC) |
 | [Requests](https://requests.readthedocs.io/) | Apache-2.0 | webshop lookups |
 | [openpyxl](https://openpyxl.readthedocs.io/) | MIT | Excel export |
-| [sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme) | MIT | dark theme |
-| [tkinterdnd2](https://github.com/Eliav2/tkinterdnd2) | MIT | drag and drop |
-| Python / Tkinter | PSF | runtime and GUI toolkit |
+| [pywebview](https://pywebview.flowrl.com/), with [bottle](https://bottlepy.org/) and [proxy_tools](https://github.com/jtushman/proxy_tools) | BSD-3-Clause, MIT, MIT | the window, drawn by Windows' or the Mac's own browser engine |
+| [pythonnet](https://pythonnet.github.io/) and [clr_loader](https://github.com/pythonnet/clr-loader) | MIT | pywebview on Windows |
+| [PyObjC](https://pyobjc.readthedocs.io/) | MIT | pywebview on a Mac |
+| Python | PSF | runtime |
+
+The old windows, which are in the source but not in the programs, use
+[sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme) and
+[tkinterdnd2](https://github.com/Eliav2/tkinterdnd2) (both MIT).
+
+## Fonts
+
+- **[Atkinson Hyperlegible Next and Mono](https://www.brailleinstitute.org/freefont/)**, from the
+  Braille Institute, licensed under the SIL Open Font License 1.1. The licence is next to the fonts
+  in `src/label_miner/web/static/fonts`.
 
 ## Models
 

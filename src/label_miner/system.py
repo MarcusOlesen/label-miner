@@ -92,6 +92,16 @@ def open_file(path: Path) -> None:
         raise OSError(result.stderr.strip() or f"could not open {path}")
 
 
+def show_in_folder(path: Path) -> None:
+    """Show a file where it is, in Explorer or Finder."""
+    if IS_WINDOWS:
+        subprocess.Popen(f'explorer /select,"{path}"')
+    elif IS_MAC:
+        subprocess.run(["open", "-R", str(path)])
+    else:
+        open_file(path.parent)
+
+
 def data_dir() -> Path:
     """The folder for the app's settings and remembered choices: it survives
     updates, and isn't cleaned away like the temp folder."""

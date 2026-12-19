@@ -78,7 +78,7 @@ STAND: B
   shop's labels, which have the same item numbers. A name-only match, or a number and name that point to
   different products, becomes a question instead of a guess, with the product that has the label's
   whole name already selected.
-- **Reviewing (`review.py`, `ui/`).** Each doubtful label gets one plain question in Danish, with
+- **Reviewing (`review.py`, `session.py`, `web/`).** Each doubtful label gets one plain question in Danish, with
   the webshop's likely products as picture cards. A product the user picked for the same label
   (number and name) before comes first, already selected (`choices.py`) - a suggestion only.
   Nothing is saved until the user presses "Godkend".
@@ -115,7 +115,9 @@ asks, `LABEL_MINER_RECORD_SHOP=1` records the missing ones (see `tests/harness.p
 - `test_batch.py` covers zip extraction, the export rows and the temp-folder clean-up, which never
   touches a folder another running instance uses.
 - `test_ui.py` and `test_app.py` (marked `gui`) test the review window's behaviour, and a whole
-  batch driven through the main window from photos to Excel.
+  batch driven through the main window from photos to Excel. They are about the old windows.
+- `test_session.py` and `test_label_edit.py` cover the same rules without any windows, and `test_web.py`
+  what is between them and the page: what it is served, and a batch from photos to Excel.
 - `test_next_step.py` covers what the main window says to do at each point of a batch, and
   `test_theme.py` that every text colour can be read, in both looks.
 
@@ -147,6 +149,7 @@ ruff check . && ruff format --check .
 
 pip install -e .[ocr,gui] -c requirements.txt   # the OCR engine (RapidOCR, models included)
 python -m label_miner                           # start the app (--debug prints what it reads)
+python -m label_miner.ui                        # the old windows, to compare with
 ```
 
 ## Project layout
@@ -168,9 +171,23 @@ src/label_miner/
   pipeline.py     one photo end to end
   review.py       the question shown for a doubtful label
   batch.py        zip extraction, temp-folder clean-up, export rows
-  ui/             the Tkinter windows:
+  session.py      one batch from photos to Excel, without windows: what a front end calls
+  label_edit.py   one label in review: its fields, the picked product, what must be right first
+  progress.py     how far the batch is, and what to do next
+  photo_edit.py   the photo as it is shown, turned or cut
+  web/            the window (pywebview: the system's browser engine, in a window of its own):
+    app.py            the window, and what the page can call
+    server.py         the page's files and the photos, for this computer only
+    static/           the page, in plain HTML, CSS and JavaScript; nothing to build:
+      app.js            its state, what the user can do, the keys
+      parts.js          what both looks share
+      look-label.js     the look "Labelen" (label.css): the label is set as its design says, and
+                        corrected there. A new design's Layout in designs.py is all it needs
+      look-native.js    the look "Hjemme" (native.css): a list, the photo and fields
+      label.js          a label drawn from its Layout
+      photo.js          the photo: zoom, turn, cut
+  ui/             the old Tkinter windows (python -m label_miner.ui):
     app.py            the main window, and reading a batch in the background
-    next_step.py      what it says to do next
     results_list.py   the list of photos
     settings_page.py  the settings
     review_window.py  one doubtful label: the question, the fields, the verdict

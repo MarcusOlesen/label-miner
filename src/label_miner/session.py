@@ -24,6 +24,7 @@ from .choices import remember_choice, save_choices
 from .config import EXCEL_COLUMNS, OCR_WORKERS
 from .designs import layout_of
 from .label_edit import LabelEdit
+from .parsing import number_and_name
 from .photo_edit import PhotoEdit, edited_photo, shown_photo
 from .pipeline import LabelReader
 from .progress import Batch, next_step
@@ -57,6 +58,7 @@ class _Photo:
     # Counts what has happened to the label, so an approval of something the
     # user wasn't shown can be told apart (see StaleLabelError)
     revision: int = 0
+    readings: int = 0  # how many times the photo has been read
 
 
 class BatchSession:
@@ -84,6 +86,7 @@ class BatchSession:
         self._read = 0
         self._busy = True  # until every photo is read and the lookups are done
         self._closed = False
+        self._sequence = 0
         self.export_path: Path | None = None
         self.exported = False
         self.export_failure = ""
@@ -151,6 +154,7 @@ class BatchSession:
         photo.by_user = False
         photo.status = REVIEW if record.warnings else APPROVED
         photo.revision += 1
+        photo.readings += 1
 
     def _look_up_failed_again(self) -> None:
         """Once every photo is read: try the labels the webshop didn't answer
@@ -218,23 +222,26 @@ class BatchSession:
             photo.revision += 1
             return self._label(number)
 
-    def search(self, number: int, fields: dict[str, str]) -> dict:
-        """Ask the webshop about the number and name in the fields."""
+    def search(self, number: int, text: str, fields: dict[str, str]) -> dict:
+        """Ask the webshop for a number, a name or both. The answer is other
+        products to pick from (see LabelEdit.searched)."""
+        wanted_number, wanted_name = number_and_name(text)
         with self._lock:
             photo = self._photo(number)
+            if photo.searching:
+                raise StaleLabelError("Der søges allerede.")
             edit = self._edit(photo)
             edit.update(fields)
-            label_number, name, part = edit.fields["mk_varenummer"], edit.fields["varenavn"], edit.part
             photo.searching = True
         try:
             self.reader.shop.forget_failure()
-            result, warnings = self.reader.shop.look_up(label_number, name, part)
+            result, warnings = self.reader.shop.look_up(wanted_number, wanted_name, edit.part)
         finally:
             with self._lock:
                 photo.searching = False
         with self._lock:
             if photo.edit is edit:
-                edit.searched(result, warnings)
+                edit.searched(wanted_number, wanted_name, result, warnings)
                 photo.revision += 1
             return self._label(number)
 
@@ -395,10 +402,12 @@ class BatchSession:
             return batch.excel_rows(self._records(), self.input.name, self.settings["stk_from_antal"])
 
     def clipboard_text(self) -> str:
-        text = batch.clipboard_text(self.rows())
+        """The result to copy; say so with ``mark_copied`` once it is."""
+        return batch.clipboard_text(self.rows())
+
+    def mark_copied(self) -> None:
         with self._lock:
             self.copied = True
-        return text
 
     # ---- What a front end shows ---------------------------------------------
 
@@ -408,7 +417,9 @@ class BatchSession:
         with self._lock:
             numbers = range(len(self._photos)) if changed is None else sorted(changed)
             step = next_step(self._where_we_are())
+            self._sequence += 1  # so an older overview that arrives late can be told apart
             return {
+                "sequence": self._sequence,
                 "name": self.input.name,
                 "total": len(self._photos),
                 "read": self._read,
@@ -447,6 +458,7 @@ class BatchSession:
             "file": photo.path.name,
             "status": photo.status,
             "revision": photo.revision,
+            "reading": photo.readings,
             "by_user": photo.by_user,
             "draft": photo.edit is not None and photo.edit.changed,
         }
@@ -477,7 +489,7 @@ class BatchSession:
             ],
             "selected": edit.selected,
             "answer": asdict(edit.answer) if edit.answer else None,
-            "outdated": edit.outdated,
+            "search_text": " ".join(edit.own_words).strip(),
             "part": edit.part,
             "box": record.label_box,
             "edited_photo": record.working_image is not None,

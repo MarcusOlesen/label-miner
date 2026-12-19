@@ -1,0 +1,141 @@
+/* Direction B, "Labelen": the greys of the plastic wrap the labels are taped
+   on, white label paper, black print. Green means Godkend (and what is ready)
+   and nothing else; amber marks what to check. In the dark the paper is dimmed
+   but still paper. Atkinson Hyperlegible is made to tell 1/l/I and 0/O apart. */
+
+@font-face { font-family: "Label Text"; src: url("fonts/AtkinsonHyperlegibleNext.ttf"); font-weight: 200 800; }
+@font-face { font-family: "Label Number"; src: url("fonts/AtkinsonHyperlegibleMono.ttf"); font-weight: 200 800; }
+
+:root {
+  --bg: #e4e7ea; --panel: #f3f4f6; --dialog: #f3f4f6; --field: #f8f9fa; --button: transparent; --hover: #d3d8dc;
+  --text: #141516; --text-2: #474c52; --text-3: #565c63;
+  --border: #c5cad0; --control: #7b828a; --focus: #141516; --selection: #f2cf8a;
+  --primary: #141516; --on-primary: #ffffff; --approve: #15793b; --on-approve: #ffffff;
+  --ok: #136e36; --warn: #8a5000; --warn-icon: #a86400; --warn-tint: #fbe9c8;
+  --picked: #141516; --on-picked: #ffffff; --picked-tint: #ffffff; --offer-edge: transparent;
+  --photo-bg: #cdd2d7;
+  --paper: #ffffff; --paper-ink: #141516; --paper-ink-2: #4a4f55; --paper-rule: #cfd3d7; --paper-head: #f1f2f4;
+  --paper-mark: #b06a00; --paper-mark-text: #8a5000; --paper-mark-tint: #fff0d4; --paper-ok: #136e36;
+  --family: "Label Text", Verdana, sans-serif; --mono: "Label Number", Consolas, monospace;
+  --body: 16px/24px var(--family); --small-size: 14px; --title: 700 24px/32px var(--family);
+  --title-small: 700 18px/24px var(--family); --heading: 700 16px/24px var(--family); --key: 700 12px/1 var(--mono);
+  --control-height: 40px; --control-room: 16px; --edge: 2px; --radius: 8px; --radius-large: 10px; --picture: 52px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131516; --panel: #1d2022; --dialog: #1d2022; --field: #1a1d1f; --hover: #2b3034;
+    --text: #eceeef; --text-2: #b1b6bb; --text-3: #979da3;
+    --border: #34393d; --control: #767d84; --focus: #eceeef; --selection: #6e4c10;
+    --primary: #eceeef; --on-primary: #141516; --approve: #5ccf88; --on-approve: #0a2414;
+    --ok: #6fd897; --warn: #f0b95a; --warn-icon: #e0a040; --warn-tint: #362a14;
+    --picked: #eceeef; --on-picked: #141516; --picked-tint: #2b3034;
+    --photo-bg: #0c0d0e;
+    --paper: #d9dad5; --paper-ink-2: #44494e; --paper-rule: #a9aca6; --paper-head: #c9cbc5;
+    --paper-mark: #935700; --paper-mark-text: #6e4100; --paper-mark-tint: #efd8a6; --paper-ok: #125f2f;
+  }
+}
+
+/* ---- paper, and the label on it (label.js) ---- */
+.paper { --text: var(--paper-ink); --text-2: var(--paper-ink-2); --control: #6b7178; --focus: var(--paper-ink); --hover: var(--paper-head); --primary: var(--paper-ink); --on-primary: var(--paper); --selection: #f2cf8a; background: var(--paper); color: var(--paper-ink); border-radius: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, .12), 0 6px 16px rgba(0, 0, 0, .12); }
+.paper-label .print, .eyebrow { font-size: 12px; line-height: 16px; font-weight: 700; letter-spacing: .06em; color: var(--paper-ink-2); }
+.eyebrow { text-transform: uppercase; }
+.paper-label.center { text-align: center; }
+.paper-label.center .print { font-size: 1em; line-height: 1.4; font-weight: 400; letter-spacing: 0; color: var(--paper-ink); }
+.paper-label .box { display: inline-block; max-width: 100%; border: 2px solid var(--paper-ink); border-radius: 6px; padding: 4px 10px 2px; margin: 6px 0 0; }
+.paper-label hr { border: 0; border-top: 1.5px solid var(--paper-ink); margin: 14px 0 8px; opacity: .6; }
+.paper-label .ends { display: flex; justify-content: space-between; gap: 12px; }
+.paper-label.center .ends { justify-content: center; margin-top: 4px; }
+.paper-label .line { overflow-wrap: anywhere; }
+.paper-label .unread { color: var(--paper-mark-text); font-style: italic; }
+
+.the-label { padding: 20px 22px; }
+.editable { font-size: 17px; line-height: 24px; }
+.editable .field { position: relative; display: block; }
+.editable .ends .field { display: inline-block; }
+.editable .ends label { display: flex; align-items: center; gap: 6px; }
+.editable input, .editable textarea { display: block; width: calc(100% + 12px); margin: 0 -6px; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; box-shadow: inset 0 -1.5px var(--paper-rule); color: var(--paper-ink); text-align: inherit; resize: none; overflow: hidden; }
+.editable .ends input { width: 3.4em; margin: 0; font-weight: 700; }
+.editable .large input { font: 700 28px/34px var(--mono); }
+.editable .box { width: 78%; }
+.editable .box .large input { font-size: 22px; line-height: 28px; width: 100%; margin: 0; padding: 2px 4px; }
+.editable .normal input { font: 400 18px/26px var(--mono); }
+.editable input:hover, .editable textarea:hover { background: var(--paper-head); }
+.editable .marked input, .editable .marked textarea { background: var(--paper-mark-tint); box-shadow: inset 0 -2px var(--paper-mark); padding-right: 26px; }
+.editable.center .line.marked input, .editable.center .line.marked textarea { padding-left: 26px; }
+.editable .marked > .ic { position: absolute; right: 0; top: 50%; translate: 0 -50%; color: var(--paper-mark); pointer-events: none; }
+.editable .ends .marked input { width: 4.4em; }
+.editable .ends .marked > .ic { right: 6px; }
+.editable input:focus, .editable textarea:focus { box-shadow: inset 0 0 0 2px var(--paper-ink); outline: none; }
+
+[data-look="label"] {
+  .head { height: 64px; padding: 0 24px; }
+  .button { font-weight: 700; }
+  .button.approve { height: 48px; padding: 0 22px; font-size: 18px; }
+
+  .drop { width: 520px; max-width: 100%; padding: 36px 44px; position: relative; }
+  .drop::before { content: ""; position: absolute; inset: 10px; border: 2px dashed var(--paper-rule); border-radius: 8px; pointer-events: none; }
+  .drop h2 { font-size: 36px; line-height: 44px; margin: 6px 0 2px; }
+  .drop p { color: var(--paper-ink-2); }
+  .drop hr { border: 0; border-top: 1.5px solid var(--paper-ink); margin: 20px 0; opacity: .6; }
+
+  .region-progress { flex: none; padding: 0 24px 14px; }
+  .shelf { flex: 1; overflow: auto; padding: 4px 24px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); grid-auto-rows: 184px; gap: 16px; }
+  .slot { display: grid; place-items: center; border: 2px dashed var(--border); border-radius: 12px; color: var(--text-3); font-size: 14px; }
+  .mini { display: flex; flex-direction: column; min-width: 0; padding: 12px 14px 0; border: 0; text-align: left; overflow: hidden; }
+  .mini:hover { box-shadow: 0 1px 2px rgba(0, 0, 0, .16), 0 8px 22px rgba(0, 0, 0, .22); }
+  .mini:focus-visible { outline: 3px solid var(--approve); }
+  .mini .paper-label { flex: 1; min-height: 0; width: 100%; overflow: hidden; font-size: 13px; line-height: 17px; }
+  .mini .print { font-size: 9px; line-height: 13px; }
+  .mini .center .print { font-size: 13px; line-height: 17px; }
+  .mini .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .mini .large { font: 700 18px/22px var(--mono); }
+  .mini .box { padding: 1px 7px; margin-top: 4px; border-width: 1.5px; }
+  .mini .box .large { font-size: 14px; line-height: 17px; }
+  .mini hr { margin: 6px 0 3px; }
+  .mini .ends { font-size: 12px; line-height: 16px; }
+  .mini-foot { flex: none; align-self: stretch; display: flex; align-items: center; gap: 8px; margin: 6px -14px 0; padding: 5px 12px; border-top: 1px solid var(--paper-rule); font-size: 13px; line-height: 18px; color: var(--paper-ink-2); }
+  .mini-foot > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 700; color: var(--paper-ok); }
+  .mini.review .tag, .mini.skipped .tag { color: var(--paper-mark-text); }
+  .mini.review .mini-foot, .mini.skipped .mini-foot { background: var(--paper-mark-tint); color: var(--paper-ink); }
+
+  .region-queue { flex: none; }
+  .queue { display: flex; align-items: center; gap: 12px; padding: 0 24px 14px; }
+  .queue .sub { white-space: nowrap; font-size: 14px; }
+  .queue-numbers { display: flex; gap: 6px; overflow-x: auto; padding: 3px; scrollbar-width: none; }
+  .queue-numbers button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--panel); color: var(--text-2); font: 700 13px/1 var(--mono); }
+  .queue-numbers button:hover { background: var(--hover); color: var(--text); }
+  .queue-numbers .approved { color: var(--ok); }
+  .queue-numbers .skipped { color: var(--warn); }
+  .queue-numbers button[aria-current] { background: var(--text); color: var(--bg); }
+
+  .review-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 34%) 1fr; gap: 24px; padding: 0 24px 20px; }
+  .region-photo { min-height: 0; border-radius: 12px; overflow: hidden; }
+  .review-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 12px; }
+  .review-scroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -8px; padding: 0 8px 20px; }
+  .question { margin-bottom: 16px; }
+  .question h2 { font: var(--title); }
+  .question p { color: var(--text-2); font-size: 15px; line-height: 22px; max-width: 44em; }
+  .work { display: grid; grid-template-columns: minmax(250px, 340px) minmax(230px, 1fr); gap: 24px; align-items: start; }
+  .beside { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .offers-head h3 { font: var(--heading); }
+  .offer-text b { font-size: 15px; line-height: 20px; }
+  .region-footer, .region-checks { flex: none; }
+  .region-checks:empty { display: none; }
+
+  .region-result { flex: none; padding: 0 24px 16px; }
+  .result h2 { font: var(--title); }
+  .sheet { flex: 0 1 auto; overflow: auto; margin: 0 24px 24px; border-radius: 10px; background: var(--paper); color: var(--paper-ink); }
+  .sheet table { min-width: 100%; font-size: 14px; line-height: 20px; }
+  .sheet td, .sheet th { border: 1px solid var(--paper-rule); padding: 5px 8px; text-align: left; white-space: nowrap; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+  .sheet td.number { text-align: right; }
+  .sheet th { background: var(--paper-head); color: var(--paper-ink-2); font-size: 12px; font-weight: 400; text-align: center; }
+  .sheet thead th { position: sticky; top: 0; z-index: 1; }
+  .sheet .names td { font-weight: 700; }
+  .sheet .mono { font-family: var(--mono); }
+  .sheet .item:hover td { background: var(--paper-head); }
+  .sheet .skipped td { background: var(--paper-mark-tint); }
+  .sheet .skipped th { box-shadow: inset 3px 0 var(--paper-mark); }
+  .sheet .ic { color: var(--paper-mark); }
+  .sheet :focus-visible { outline-color: var(--paper-ink); outline-offset: 0; }
+}

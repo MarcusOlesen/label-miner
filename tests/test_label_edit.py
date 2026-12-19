@@ -100,9 +100,6 @@ def test_a_part_never_gets_a_price(label):
     edit = LabelEdit(record)
     edit.pick(0)
     assert edit.fields["price"] == "OBS: delvis vare (1/2)"
-    edit.searched(ShopResult("Roma sofa | Beige", "8.999 kr", url="u"), [])
-    if "mk_varenummer" in label:
-        assert edit.fields["price"] == "OBS: delvis vare (1/2)"
 
 
 def test_a_mistyped_number_is_corrected_and_remembered_under_the_labels_own():
@@ -119,36 +116,78 @@ def test_a_mistyped_number_is_corrected_and_remembered_under_the_labels_own():
     assert edit.fields["mk_varenummer"] == "222222"
 
 
-def test_a_failed_search_changes_nothing():
+@pytest.mark.parametrize(
+    "answer",
+    [
+        (ShopResult(failed=True), [Warning("shop", "Hjemmesiden svarer ikke")]),
+        (ShopResult(), [Warning("not_found", "Findes ikke", ("price",))]),
+    ],
+)
+def test_a_search_without_an_answer_changes_nothing(answer):
     edit = LabelEdit(a_record(SOFA))
     edit.pick(0)
+    before, question = dict(edit.fields), edit.question
+    edit.searched("101388", "Roma sofa", *answer)
+    assert (edit.fields, edit.selected, edit.candidates, edit.question) == (before, 0, [SOFA], question)
+    assert edit.answer.message and not edit.answer.ok
+
+
+def test_a_search_only_offers_products():
+    edit = LabelEdit(a_record(SOFA))
     before = dict(edit.fields)
-    edit.searched(ShopResult(failed=True), [Warning("shop", "Hjemmesiden svarer ikke")])
-    assert (edit.fields, edit.selected, edit.candidates) == (before, 0, [SOFA])
-    assert (edit.answer.message, edit.answer.ok) == ("Hjemmesiden svarer ikke", False)
-
-
-def test_a_search_keeps_a_typed_price_but_not_the_last_products():
-    nothing = (ShopResult(), [Warning("not_found", "Findes ikke", ("varenavn",))])
-    edit = LabelEdit(a_record(SOFA))
     edit.pick(0)
-    edit.searched(*nothing)
-    assert edit.fields["price"] == ""
-
-    edit = LabelEdit(a_record(SOFA))
-    edit.update({"price": "500 kr"})
-    edit.searched(*nothing)
-    assert edit.fields["price"] == "500 kr"
+    edit.searched("", "stol", ShopResult(candidates=[CHAIR]), [Warning("by_name", "Via navnet")])
+    assert (edit.fields, edit.selected, edit.candidates) == (before, None, [CHAIR])
+    assert codes(edit) == ["no_product"]
 
 
-def test_a_search_never_approves():
-    record = a_record(SOFA)
+def test_a_certain_answer_is_picked_but_not_approved():
+    record = a_record(CHAIR)
     edit = LabelEdit(record)
-    edit.searched(ShopResult("Roma sofa | Beige", "8.999 kr", url="u"), [])
-    assert edit.answer.ok
+    edit.searched("101388", "Roma sofa", ShopResult("Roma sofa | Beige", match=SOFA), [])
+    assert edit.answer.ok and edit.question is None
+    assert (edit.selected, edit.fields["price"]) == (0, "8.999 kr (12.999 kr)")
     assert record.warnings and not record.url
     edit.apply()
-    assert record.url == "u"
+    assert record.url == SOFA.url
+
+
+def test_a_number_alone_is_not_certain():
+    by_number = [Warning("by_number", "Udfyldt ud fra nummeret", ("varenavn",))]
+    edit = LabelEdit(a_record())
+    edit.searched("101388", "", ShopResult("Roma sofa | Beige", match=SOFA), by_number)
+    assert (edit.selected, edit.candidates) == (None, [SOFA])
+
+
+def test_a_correction_is_only_for_the_number_searched_for():
+    right = Candidate("Roma sofa | Beige", "8.999 kr", id=1, url="u", right_number="101399")
+    edit = LabelEdit(a_record())
+    edit.searched("101398", "Roma sofa", ShopResult(candidates=[right]), [])
+    edit.pick(0)
+    assert edit.fields["mk_varenummer"] == "101388"
+
+
+def test_it_searches_for_the_labels_own_words():
+    edit = LabelEdit(a_record(SOFA))
+    edit.pick(0)
+    assert edit.own_words == ("101388", "Roma sofa")
+    edit.update({"varenavn": "Roma puf"})  # typed after it was picked
+    assert edit.own_words == ("101388", "Roma puf")
+
+
+def test_the_price_of_a_corrected_number_is_asked_about():
+    """The product was found for the number as it was read; when the user
+    corrects that, its price and link are another product's."""
+    record = a_record(warnings=[Warning("missing", "Kunne ikke læse standen", ("stand",))])
+    record.price, record.url = "8.999 kr", SOFA.url
+    edit = LabelEdit(record)
+    assert codes(edit) == []
+    edit.update({"mk_varenummer": "101389"})
+    assert codes(edit) == ["old_price"]
+    edit.update({"price": "5.000 kr"})
+    assert codes(edit) == []
+    edit.apply()
+    assert record.url == ""
 
 
 def test_pasted_line_breaks_are_removed():

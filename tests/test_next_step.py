@@ -28,6 +28,7 @@ SAVED = {"saved_as": "24-9.xlsx", "saved_in": "C:\\Labels"}
             "Excel-filen er ikke gemt",
             ("save", "copy", "again"),
         ),
+        (Batch(photos=14, read=14), "Gemmer Excel-filen", ()),
         (Batch(photos=14, read=14, saves_excel=False), "Klar til at kopiere", ("copy", "again")),
     ],
 )

@@ -99,6 +99,8 @@ class ShopResult:
     compare_price: str = ""
     url: str = ""
     candidates: list[Candidate] = field(default_factory=list)
+    # The product the name, price and link are from
+    match: Candidate | None = None
     # True when the shop didn't answer, so nothing is known about the product
     failed: bool = False
 

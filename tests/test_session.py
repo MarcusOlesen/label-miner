@@ -26,7 +26,7 @@ SOFA = Candidate("Roma sofa | Beige", "8.999 kr", id=1, url="https://shop/roma?v
 
 class FakeShop:
     def __init__(self):
-        self.answer = (ShopResult("Roma sofa", "999 kr", url="u"), [])
+        self.answer = (ShopResult("Roma sofa", "999 kr", url="u", match=SOFA), [])
         self.gate = None  # an Event to wait for, to keep a search going
 
     def look_up(self, number, name, part=""):
@@ -161,7 +161,7 @@ def test_what_the_user_was_not_shown_is_not_approved(make):
     with pytest.raises(StaleLabelError):
         session.approve(0, 1, {})  # never opened
     old = session.open(0)["revision"]
-    session.search(0, {})
+    session.search(0, "101388 Roma sofa", {})
     with pytest.raises(StaleLabelError):
         session.approve(0, old, {}, ("no_product",))
     assert statuses(session) == ["review"]
@@ -171,7 +171,7 @@ def test_not_approved_while_searching(make):
     session = make(a_record("a.jpg", VARIANT, candidates=[SOFA]))
     revision = session.open(0)["revision"]
     session.reader.shop.gate = threading.Event()
-    search = threading.Thread(target=session.search, args=(0, {}))
+    search = threading.Thread(target=session.search, args=(0, "101388 Roma sofa", {}))
     search.start()
     wait_until(lambda: session._photos[0].searching)
     with pytest.raises(StaleLabelError):
@@ -270,6 +270,8 @@ def test_copied_is_out_of_date_after_a_change(make):
     session = make(a_record("a.jpg"), save_excel=False)
     assert session.unsaved and not session.exported
     assert "Roma sofa" in session.clipboard_text()
+    assert session.unsaved  # not before it is on the clipboard
+    session.mark_copied()
     assert not session.unsaved
     session.approve(0, session.open(0)["revision"], {"stand": "A"})
     assert session.unsaved
