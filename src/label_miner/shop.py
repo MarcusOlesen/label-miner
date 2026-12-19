@@ -204,13 +204,20 @@ def _compact(code: str) -> str:
     return " ".join(code.split()).casefold()
 
 
+def has_number(candidate: Candidate, item_number: str) -> bool:
+    """Whether this is the shop's variant with the label's item number, also
+    when the label is for only part of it ("101338_1/2")."""
+    number = PART_SUFFIX_RE.sub("", item_number.strip())
+    return bool(candidate.sku) and _compact(candidate.sku) == _compact(number)
+
+
 def variant_with_sku(products: list[Product], item_number: str) -> tuple[Product, Candidate] | None:
     """The product and variant whose SKU is the label's item number. The
     shop's SKU is the number of one exact variant (colour, size). The search
     also finds products whose SKU merely starts with the number."""
     for product in products:
         for candidate in product.candidates:
-            if candidate.sku and _compact(candidate.sku) == _compact(item_number):
+            if has_number(candidate, item_number):
                 return product, candidate
     return None
 

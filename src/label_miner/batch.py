@@ -252,6 +252,24 @@ def _stk_note(records: list[Record], stk_from_antal: bool) -> str:
     return "OBS: flere billeder af samme vare med Antal – tjek STK"
 
 
+def _main_record(group: list[Record]) -> Record:
+    """The photo that gives its row the name, price and link: an approved
+    one before one that was skipped, and then one with a price."""
+    return min(group, key=lambda record: (bool(record.warnings), not record.price))
+
+
+def _unchecked_note(group: list[Record]) -> str:
+    """What the comments say about the photos of an item that weren't
+    approved. When another photo of it was, the row has that one's price, so
+    the note is without a number like _stk_note's: a warning may quote an item
+    number, which would be taken for the price."""
+    if not all(record.warnings for record in group):
+        unchecked = any(record.warnings for record in group)
+        return "OBS: ikke alle billeder af varen er gennemset" if unchecked else ""
+    messages = [message for record in group for message in warning_messages(record.warnings)]
+    return " | ".join(dict.fromkeys(messages))
+
+
 def item_groups(records: list[Record]) -> list[list[Record]]:
     """The photos behind each of the export's rows, in the rows' order:
     photos of the same item (same MK number, order number and STAND) belong
@@ -271,16 +289,15 @@ def excel_rows(records: list[Record], batch_name: str, stk_from_antal: bool = Fa
     """The export's rows: the batch name, then one row per item.
 
     Photos of the same item become one row (see item_groups), with STK
-    counted as stk_from_antal says (see pieces). Warnings left on a record go into the comments column, so an
-    unchecked row is visible in the sheet.
+    counted as stk_from_antal says (see pieces). Warnings left on any of them
+    go into the comments column, so an unchecked row is visible in the sheet.
     """
     rows = [[batch_name] + [""] * (len(EXCEL_COLUMNS) - 1)]
     for group in item_groups(records):
-        record = group[0]
+        record = _main_record(group)
         label = record.label
-        warning_text = " | ".join(warning_messages(record.warnings))
         stk_note = _stk_note(group, stk_from_antal)
-        comments = " | ".join(value for value in (record.price, warning_text, stk_note) if value)
+        comments = " | ".join(value for value in (record.price, _unchecked_note(group), stk_note) if value)
         row = [
             "",
             label.varenavn,

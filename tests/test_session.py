@@ -316,3 +316,39 @@ def test_edited_photo():
     assert edited_photo(image, PhotoEdit(crop=(0.5, 0, 1, 1))).size == (20, 20)
     with pytest.raises(ValueError):
         PhotoEdit.from_dict({"crop": [0.5, 0.5, 0.5, 0.9]})
+
+
+def test_the_excel_file_is_opened_once(make, monkeypatch, tmp_path):
+    opened = []
+    monkeypatch.setattr("label_miner.session.open_file", opened.append)
+    session = make(a_record("a.jpg"), open_excel=True)
+    assert opened == [tmp_path / "24-9.xlsx"]
+    session.approve(0, session.open(0)["revision"], {"stand": "A"})  # saved again
+    assert len(opened) == 1
+    make(a_record("b.jpg"))  # the setting is off
+    assert len(opened) == 1
+
+
+def test_a_file_that_cannot_be_opened_is_saved_all_the_same(make, monkeypatch):
+    def no_program(path):
+        raise OSError("no program for it")
+
+    monkeypatch.setattr("label_miner.session.open_file", no_program)
+    assert make(a_record("a.jpg"), open_excel=True).overview()["saved"]
+
+
+def test_a_remembered_product_is_picked_but_not_approved(make):
+    before = Candidate("Roma sofa | Beige", "8.999 kr", id=1, url="u", chosen_before=2)
+    session = make(a_record("a.jpg", VARIANT, candidates=[before]))
+    assert statuses(session) == ["review"]
+    assert session.open(0)["selected"] == 0
+
+
+def test_a_corrected_number_is_not_approved_with_the_old_product(make):
+    """Nothing is approved, or remembered, before the user has answered."""
+    likely = Candidate("Roma sofa | Beige", "8.999 kr", id=1, url="u", likely=True)
+    session = make(a_record("a.jpg", VARIANT, candidates=[likely]))
+    revision = session.open(0)["revision"]
+    answer = session.approve(0, revision, {"mk_varenummer": "222222"})
+    assert [check["code"] for check in answer["checks"]] == ["other_number"]
+    assert statuses(session) == ["review"] and not session.choices

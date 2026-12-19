@@ -13,7 +13,10 @@ from dataclasses import dataclass, replace
 from .parsing import MISSING_FIELD_NAMES, PART_SUFFIX_RE, VALID_STANDS, WHITESPACE_RE, item_part, part_note
 from .records import EDITABLE_FIELDS, Candidate, Record, ShopResult, Warning
 from .review import Question, review_question
-from .shop import SHOP_WARNING_CATEGORIES, format_combined_price
+from .shop import SHOP_WARNING_CATEGORIES, format_combined_price, has_number
+
+# A label has all of these; STAND and Antal have checks of their own
+ALWAYS_THERE = ("mk_varenummer", "varenavn", "mk_ordrenr")
 
 
 @dataclass(frozen=True)
@@ -62,6 +65,8 @@ class LabelEdit:
         # The label's own number and name, before a picked product's replaced them
         self._label_number = self._label_name = ""
         self._corrected_number = ""
+        # The number the picked product was picked for
+        self._picked_for = ""
         # A product picked before for this label, or the one with the label's
         # whole name, is picked already. The user still approves it
         if self.candidates and (self.candidates[0].chosen_before or self.candidates[0].likely):
@@ -123,6 +128,7 @@ class LabelEdit:
         self.fields["varenavn"] = WHITESPACE_RE.sub(" ", candidate.name).strip()
         self.fields["price"] = price_text(candidate.price, candidate.compare_price, part)
         self.selected = index
+        self._picked_for = self.fields["mk_varenummer"]
 
     def _correct_number(self, right_number: str) -> None:
         """The picked product's number instead of a mistyped one, keeping its
@@ -176,6 +182,7 @@ class LabelEdit:
         certain = result.match is not None and not any(w.category == "by_number" for w in warnings)
         if certain:
             self.pick(0)
+            self._picked_for = number  # which need not be the label's
             self.answer = SearchAnswer(message or "Nummer og navn passer på denne vare.", ok=not message)
         else:
             self.answer = SearchAnswer("Vælg den vare, der passer til labelen.")
@@ -186,9 +193,8 @@ class LabelEdit:
         """What isn't in order, for the user to correct or confirm."""
         found = []
         stand = self.fields["stand"].upper()
-        question = self.question
-        for key in question.fields if question else ():
-            if key in MISSING_FIELD_NAMES and key not in ("stand", "antal") and not self.fields[key]:
+        for key in ALWAYS_THERE:
+            if not self.fields[key]:
                 name = MISSING_FIELD_NAMES[key]
                 found.append(Check(f"empty_{key}", f"Der mangler {name}", "Feltet er tomt.", key))
         if stand not in VALID_STANDS:
@@ -200,6 +206,18 @@ class LabelEdit:
                 found.append(
                     Check("antal", "Tjek Antal", "Antal skal være et tal, fx 2 – eller tomt.", "antal", True)
                 )
+        if self._picked_for_another_number:
+            number = self.fields["mk_varenummer"]
+            found_for = f"til nummeret »{self._picked_for}«" if self._picked_for else "uden et nummer"
+            found.append(
+                Check(
+                    "other_number",
+                    "Tjek nummeret og varen",
+                    f"Varen er valgt {found_for}, men på labelen står der nu »{number}«. "
+                    "Søg på hjemmesiden igen, eller vælg en anden vare.",
+                    "mk_varenummer",
+                )
+            )
         if self._price_is_another_products:
             found.append(
                 Check(
@@ -222,6 +240,16 @@ class LabelEdit:
     @property
     def _number_changed(self) -> bool:
         return self.selected is None and self.fields["mk_varenummer"] != self._found_for
+
+    @property
+    def _picked_for_another_number(self) -> bool:
+        """Whether the picked product was picked for another number than the
+        label has now - by the user, or by the program, which picks a likely
+        one by itself. Not when the number is the product's own."""
+        number = self.fields["mk_varenummer"]
+        if self.selected is None or not number or number == self._picked_for:
+            return False
+        return not has_number(self.candidates[self.selected], number)
 
     @property
     def _price_is_another_products(self) -> bool:

@@ -186,3 +186,29 @@ def test_every_cell_is_one_line():
     assert rows[1][1:5] == ["Eden spisebordsstol Egetræ | Naturflet", "103023", "151060", "B"]
     copied = "\n".join("\t".join(str(value) for value in row) for row in rows)
     assert copied.count("\n") == 1 and all(line.count("\t") == 11 for line in copied.split("\n"))
+
+
+CHECK = Warning("variant", "Nummeret 101338 hører til en anden vare")
+
+
+@pytest.mark.parametrize("skipped_first", [True, False])
+def test_a_skipped_photo_of_an_approved_item_is_seen_in_its_row(skipped_first):
+    """In either order, the row has the approved photo's price and says that
+    the other one isn't checked."""
+    approved = record("IMG_1.HEIC", "101338", "200101", "A", "8.999 kr")
+    skipped = record("IMG_2.HEIC", "101338", "200101", "A", warnings=[CHECK])
+    [item] = excel_rows([skipped, approved] if skipped_first else [approved, skipped], "24-9")[1:]
+    assert item[5] == 2
+    assert item[7] == "8.999 kr | OBS: ikke alle billeder af varen er gennemset"
+    # Label Printer takes the column's highest number for the price
+    assert not any(character.isdigit() for character in item[7].split("|")[-1])
+
+
+def test_skipped_photos_of_one_item_keep_all_their_warnings():
+    other = Warning("suspicious", "Usædvanligt MK-ordrenummer")
+    records = [
+        record("IMG_1.HEIC", "101338", "200101", "A", warnings=[CHECK]),
+        record("IMG_2.HEIC", "101338", "200101", "A", warnings=[CHECK, other]),
+    ]
+    [item] = excel_rows(records, "24-9")[1:]
+    assert item[7] == f"{CHECK.message} | {other.message}"

@@ -31,6 +31,7 @@ from .progress import Batch, next_step
 from .records import Record, photo_error
 from .review import review_question
 from .shop import format_combined_price
+from .system import open_file
 from .util import debug_log
 
 # Where a photo has got to
@@ -364,7 +365,8 @@ class BatchSession:
 
     def save(self) -> bool:
         """Save the Excel file; whether it went well. The name is picked once,
-        so later saves update the same file."""
+        so later saves update the same file. "Åbn Excel-filen, når den er gemt"
+        only opens it the first time: Excel has it open already after that."""
         with self._saving:
             first = not self.exported
             failure = ""
@@ -392,6 +394,11 @@ class BatchSession:
                 if failure and first:
                     self.export_path = None  # the folder may work next time
         self.notify(set())
+        if first and not failure and self.settings["open_excel"]:
+            try:
+                open_file(self.export_path)
+            except OSError as error:  # it is saved all the same, and the window says where
+                debug_log(f"Could not open {self.export_path}: {error}")
         return not failure
 
     def _records(self) -> list[Record]:
