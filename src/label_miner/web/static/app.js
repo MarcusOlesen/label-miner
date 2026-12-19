@@ -3,7 +3,7 @@
 // is right or wrong about a label is decided in Python (session.py).
 
 import { api, Problem } from "./bridge.js";
-import { h, put } from "./dom.js";
+import { count, h, put } from "./dom.js";
 import { PhotoView } from "./photo.js";
 import { settingsView, showSearch } from "./parts.js";
 import * as labelLook from "./look-label.js";
@@ -19,6 +19,7 @@ const state = {
   mac: false,
   version: "",
   settings: {},
+  remembered: 0, // how many products are remembered for a label
   engine: { state: "loading", message: "" },
   waiting: null, // a batch that begins once the text recognition is ready
   opening: false, // a zip is being opened
@@ -75,6 +76,15 @@ function draw(...only) {
   if (state.view === "review") showSearch(app, search());
   document.title = state.batch ? `${state.batch.name} – Label Miner` : "Label Miner";
 }
+
+// "Auto" follows the computer, also when it changes while the window is open
+const computerIsDark = matchMedia("(prefers-color-scheme: dark)");
+function showTheme() {
+  const { appearance } = state.settings;
+  const dark = appearance === "system" ? computerIsDark.matches : appearance === "dark";
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+computerIsDark.addEventListener("change", showTheme);
 
 function say(text) {
   live.textContent = "";
@@ -451,6 +461,8 @@ const actions = {
     state.before = state.view;
     state.view = "settings";
     draw();
+    await attempt(async () => Object.assign(state, await api.remembered_choices()));
+    if (state.view === "settings") draw();
   },
 
   closeSettings() {
@@ -462,12 +474,22 @@ const actions = {
 
   change: (key, value) => attempt(async () => {
     state.settings = await api.change_setting(key, value);
+    showTheme();
     draw();
   }),
 
   chooseExportFolder: () => attempt(async () => {
     state.settings = await api.choose_export_folder();
     draw();
+  }),
+
+  forget: () => attempt(async () => {
+    const remembered = count(state.remembered, "vare", "varer");
+    const answer = await ask("Glem huskede varer?", `Programmet har husket ${remembered}. Det kan ikke fortrydes.`, ["Annuller", "Glem alle"]);
+    if (answer !== 1) return;
+    Object.assign(state, await api.forget_choices());
+    draw();
+    say("Alle huskede varer er glemt.");
   }),
 
   manual: () => attempt(() => api.open_manual()),
@@ -562,7 +584,8 @@ document.addEventListener("drop", (event) => { event.preventDefault(); dropping(
 // ---- Begin ---------------------------------------------------------------------------
 
 const hello = await api.hello();
-Object.assign(state, { ready: true, mac: hello.mac, version: hello.version, settings: hello.settings, engine: hello.engine });
+Object.assign(state, { ready: true, mac: hello.mac, version: hello.version, settings: hello.settings, remembered: hello.remembered, engine: hello.engine });
+showTheme();
 photosAddress = hello.photos;
 document.documentElement.dataset.platform = hello.mac ? "mac" : "win";
 takeState(hello);

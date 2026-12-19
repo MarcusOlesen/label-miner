@@ -227,6 +227,8 @@ export function settingsView({ state, actions }) {
   const choice = (value, title, detail) => h("label.setting.choice", {},
     h("input", { type: "radio", name: "look", key: `look-${value}`, checked: settings.look === value, onchange: () => actions.change("look", value) }),
     h("span", {}, h("b", {}, title), h("small", {}, detail)));
+  const appearance = (value, title) => h("label", {},
+    h("input", { type: "radio", name: "appearance", key: `appearance-${value}`, checked: settings.appearance === value, onchange: () => actions.change("appearance", value) }), title);
   const section = (title, ...content) => h("section", {}, h("h2", {}, title), content);
   return {
     frame: ({ head: top, body }) => h("div.window.settings", {}, top, body),
@@ -237,7 +239,10 @@ export function settingsView({ state, actions }) {
       body: () => h("div.settings-scroll", { "data-scroll": "settings" }, h("div.settings-page", {},
         section("Design",
           choice("label", "Label", "Labelen vises, som den ser ud, og du retter direkte på den."),
-          choice("native", "Classic", "Alle labels står i en liste, og du retter i felter.")),
+          choice("native", "Classic", "Alle labels står i en liste, og du retter i felter."),
+          h("div.setting", {}, h("span", {}, h("b", {}, "Lyst eller mørkt"), h("small", {}, "Auto følger computeren.")),
+            h("div.segments", { role: "radiogroup", "aria-label": "Lyst eller mørkt" },
+              appearance("system", "Auto"), appearance("light", "Lyst"), appearance("dark", "Mørkt")))),
         section("Excel-filen",
           toggle("save_excel", "Gem Excel-filen automatisk", "Når alle labels er gennemset, og igen, når du retter noget."),
           toggle("open_excel", "Åbn Excel-filen, når den er gemt", "Kun første gang, den bliver gemt."),
@@ -247,7 +252,9 @@ export function settingsView({ state, actions }) {
           toggle("stk_from_antal", "Brug labelens Antal som STK", "Ellers tæller hvert billede som ét styk.")),
         section("Hjemmesiden",
           toggle("shop_lookup", "Slå varerne op på hjemmesiden", "Finder navn, pris og link, mens billederne læses."),
-          toggle("remember_choices", "Husk valgte varer", "Foreslår den samme vare, næste gang labelen dukker op.")),
+          toggle("remember_choices", "Husk valgte varer", "Foreslår den samme vare, næste gang labelen dukker op."),
+          h("div.setting", {}, h("span", {}, h("b", {}, "Huskede varer"), h("small", {}, state.remembered ? count(state.remembered, "vare", "varer") : "Ingen endnu")),
+            button("Glem alle…", () => actions.forget(), { kind: "small", key: "forget", disabled: !state.remembered }))),
         state.batch && h("p.hint", {}, `${state.batch.name} er læst med de indstillinger, du havde. Ændringer i det, der læses og gemmes, gælder fra de næste billeder.`),
         h("section.about", {}, button("Vejledning", () => actions.manual(), { kind: "small" }), h("span", {}, `Label Miner ${state.version}`)))),
     },

@@ -48,8 +48,8 @@ DEMO = [
     ("4-11/IMG_0983.JPG", "auto"),
 ]
 SETTINGS = [
-    "look-label", "save_excel", "open_excel", "export-folder", "stk_from_antal", "shop_lookup",
-    "remember_choices",
+    "look-label", "appearance-system", "save_excel", "open_excel", "export-folder", "stk_from_antal",
+    "shop_lookup", "remember_choices", "forget",
 ]  # fmt: skip
 WINDOW = (1000, 640)
 REVIEW = (1180, 740)
@@ -124,7 +124,7 @@ def start_and_settings():
             boxes=[choose],
             circles=numbered(left_of(heading), left_of(choose), right_of(folder), left_of(gear, 14)),
         )
-        app.resize(760, 800)
+        app.resize(760, 950)
         app.click('[data-key="settings"]')
         image = app.shot()
         rows = [app.box(f'[data-key="{key}"]', 0) for key in SETTINGS]

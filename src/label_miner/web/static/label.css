@@ -21,18 +21,16 @@
   --title-small: 700 18px/24px var(--family); --heading: 700 16px/24px var(--family); --key: 700 12px/1 var(--mono);
   --control-height: 40px; --control-room: 16px; --edge: 2px; --radius: 8px; --radius-large: 10px; --picture: 52px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #131516; --panel: #1d2022; --dialog: #1d2022; --field: #1a1d1f; --hover: #2b3034;
-    --text: #eceeef; --text-2: #b1b6bb; --text-3: #979da3;
-    --border: #34393d; --control: #767d84; --focus: #eceeef; --selection: #6e4c10;
-    --primary: #eceeef; --on-primary: #141516; --approve: #5ccf88; --on-approve: #0a2414;
-    --ok: #6fd897; --warn: #f0b95a; --warn-icon: #e0a040; --warn-tint: #362a14;
-    --picked: #eceeef; --on-picked: #141516; --picked-tint: #2b3034;
-    --photo-bg: #0c0d0e;
-    --paper: #d9dad5; --paper-ink-2: #44494e; --paper-rule: #a9aca6; --paper-head: #c9cbc5;
-    --paper-mark: #935700; --paper-mark-text: #6e4100; --paper-mark-tint: #efd8a6; --paper-ok: #125f2f;
-  }
+:root[data-theme="dark"] {
+  --bg: #131516; --panel: #1d2022; --dialog: #1d2022; --field: #1a1d1f; --hover: #2b3034;
+  --text: #eceeef; --text-2: #b1b6bb; --text-3: #979da3;
+  --border: #34393d; --control: #767d84; --focus: #eceeef; --selection: #6e4c10;
+  --primary: #eceeef; --on-primary: #141516; --approve: #5ccf88; --on-approve: #0a2414;
+  --ok: #6fd897; --warn: #f0b95a; --warn-icon: #e0a040; --warn-tint: #362a14;
+  --picked: #eceeef; --on-picked: #141516; --picked-tint: #2b3034;
+  --photo-bg: #0c0d0e;
+  --paper: #d9dad5; --paper-ink-2: #44494e; --paper-rule: #a9aca6; --paper-head: #c9cbc5;
+  --paper-mark: #935700; --paper-mark-text: #6e4100; --paper-mark-tint: #efd8a6; --paper-ok: #125f2f;
 }
 
 /* ---- paper, and the label on it (label.js) ---- */

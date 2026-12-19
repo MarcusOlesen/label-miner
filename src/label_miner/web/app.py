@@ -20,7 +20,7 @@ import webview
 from webview.dom import DOMEventHandler
 
 from ..batch import NoPhotosError, PhotoInput, clean_up_old_extract_dirs, open_photos
-from ..choices import load_choices
+from ..choices import load_choices, save_choices
 from ..config import APP_VERSION, MANUAL_NAME, SHOP_URL, SUPPORTED_EXTENSIONS
 from ..ocr import create_ocr_engine
 from ..photo_edit import PhotoEdit
@@ -28,7 +28,7 @@ from ..pipeline import LabelReader
 from ..session import BatchSession, StaleLabelError
 from ..settings import ALLOWED_VALUES, DEFAULTS, load_settings, save_settings
 from ..shop import Shop
-from ..system import IS_MAC, is_dark, open_file, show_in_folder
+from ..system import IS_MAC, is_dark, open_file, show_appearance, show_in_folder
 from ..util import DEBUG, REPO_ROOT, debug_log, resource_path
 from .server import Server
 
@@ -67,7 +67,7 @@ class Api:
         self._window = None
         self._settings = load_settings()
         self._choices = load_choices()
-        self._server = Server(self._shown_photo)
+        self._server = Server(self._shown_photo, self._theme)
         self._reader_factory = reader_factory or self._make_reader
         self._reader = None
         self._engine = {"state": "loading", "message": ""}
@@ -124,6 +124,7 @@ class Api:
             "version": APP_VERSION,
             "mac": IS_MAC,
             "settings": self._settings,
+            "remembered": len(self._choices),
             "engine": self._engine,
             "photos": f"photo/{self._server.secret}",
             "problem": problem,
@@ -353,7 +354,33 @@ class Api:
             raise ValueError(f"{key}: {value!r}")
         self._settings = {**self._settings, key: value}
         save_settings(self._settings)
+        if key == "appearance":
+            self._show_appearance()
         return self._settings
+
+    def _theme(self) -> str:
+        """The look the setting "appearance" means right now."""
+        appearance = self._settings["appearance"]
+        if appearance == "system":
+            return "dark" if is_dark() else "light"
+        return appearance
+
+    def _show_appearance(self) -> None:
+        try:
+            show_appearance(self._window, self._settings["appearance"])
+        except Exception as error:  # only the frame around the page
+            debug_log(f"The window's frame keeps its look: {error!r}")
+
+    @answered
+    def remembered_choices(self) -> dict:
+        return {"remembered": len(self._choices)}
+
+    @answered
+    def forget_choices(self) -> dict:
+        """Every product remembered for a label (see choices.py)."""
+        self._choices.clear()  # the batch that is open has the same dict
+        save_choices(self._choices)
+        return self.remembered_choices()
 
     @answered
     def choose_export_folder(self) -> dict:
@@ -394,6 +421,8 @@ class Api:
         return {}
 
     def _on_loaded(self) -> None:
+        if self._settings["appearance"] != "system":
+            self._show_appearance()
         self._window.dom.document.events.drop += DOMEventHandler(self._on_drop, prevent_default=True)
 
 
@@ -468,7 +497,7 @@ def main() -> None:
         width=1200,
         height=800,
         min_size=(960, 640),
-        background_color=BACKGROUND["dark" if is_dark() else "light"],
+        background_color=BACKGROUND[api._theme()],
         text_select=True,
     )
     api._window.events.closing += api._on_closing

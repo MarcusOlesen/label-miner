@@ -394,9 +394,10 @@ def detail_pages():
         *detail_page(
             "indstillinger",
             "09_indstillinger",
-            (370, 400),
+            (370, 430),
             [
                 f"<b>Design:</b> {link('design', 'Label eller Classic')}.",
+                "<b>Lyst eller mørkt:</b> Auto følger computeren.",
                 "<b>Gem Excel-filen automatisk</b> er slået til fra starten. Slår du det fra, kan du stadig "
                 "kopiere resultatet.",
                 "<b>Åbn Excel-filen</b>, når den gemmes første gang.",
@@ -406,6 +407,8 @@ def detail_pages():
                 "<b>Slå varerne op på hjemmesiden</b> er slået til fra starten. Uden det kommer der ingen "
                 "priser på, men du kan stadig søge.",
                 "<b>Husk valgte varer</b> foreslår samme vare, næste gang du har samme label.",
+                "<b>Glem alle…</b> sletter de varer, programmet har husket. Brug den, hvis det bliver ved "
+                "med at foreslå noget forkert.",
                 "<b>Vejledning</b> åbner denne vejledning.",
             ],
             lead="Klik på <b>⚙</b> øverst til højre. Ændringer gemmes med det samme.",

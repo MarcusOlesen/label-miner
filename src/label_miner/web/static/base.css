@@ -4,7 +4,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { color-scheme: light dark; }
+html { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--bg); color: var(--text); font: var(--body); -webkit-font-smoothing: antialiased; user-select: none; cursor: default; }
 #app, .window { height: 100%; }
@@ -158,6 +159,14 @@ td .ic { vertical-align: -3px; margin-right: 4px; color: var(--warn-icon); }
 .setting small, .settings-page .hint { color: var(--text-2); font-size: var(--small-size); line-height: 1.45; }
 .settings-page section .hint { margin-top: 8px; }
 .choice input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.segments { flex: none; display: flex; margin: 0; padding: 0; border: var(--edge) solid var(--control); border-radius: var(--radius); overflow: hidden; }
+.segments label { position: relative; padding: 6px 14px; font-size: var(--small-size); line-height: 20px; }
+.segments label + label { border-left: var(--edge) solid var(--control); }
+.segments label:hover { background: var(--hover); }
+.segments input { position: absolute; inset: 0; margin: 0; opacity: 0; }
+.segments label:has(:checked) { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.segments label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -5px; }
+.segments label:has(:checked:focus-visible) { outline-color: var(--on-primary); }
 .switch { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 24px; margin: 0; border: 2px solid var(--control); border-radius: 12px; position: relative; }
 .switch::before { content: ""; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 7px; background: var(--control); transition: transform .12s; }
 .switch:checked { background: var(--primary); border-color: var(--primary); }

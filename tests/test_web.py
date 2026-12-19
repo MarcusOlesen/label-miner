@@ -30,6 +30,7 @@ def own_settings(tmp_path, monkeypatch, fixtures):
     monkeypatch.setattr(web_app, "load_settings", lambda: dict(DEFAULTS))
     monkeypatch.setattr(web_app, "save_settings", saved.append)
     monkeypatch.setattr(web_app, "load_choices", dict)
+    monkeypatch.setattr(web_app, "save_choices", lambda choices: None)
     monkeypatch.setattr("label_miner.session.save_choices", lambda choices: None)
     return saved
 
@@ -112,7 +113,7 @@ def server():
             raise LookupError
         return Image.new("RGB", (3000, 1500), "white")
 
-    return Server(shown_photo)
+    return Server(shown_photo, lambda: "dark")
 
 
 def test_serves_the_page_and_everything_it_asks_for(server):
@@ -265,6 +266,33 @@ def test_settings_are_checked_and_saved(make_api, own_settings):
     for key, value in (("look", "other"), ("save_excel", "yes"), ("nothing", True)):
         assert "error" in api.change_setting(key, value)
     assert len(own_settings) == 1
+
+
+def test_the_look_is_the_computers_unless_another_is_chosen(make_api, monkeypatch):
+    shown = []
+    monkeypatch.setattr(web_app, "show_appearance", lambda window, appearance: shown.append(appearance))
+    monkeypatch.setattr(web_app, "is_dark", lambda: True)
+    api = make_api()
+
+    def page():
+        return get(api._server, "/")["body"].decode()
+
+    assert api.hello()["settings"]["appearance"] == "system"
+    assert 'data-theme="dark"' in page()
+    api.change_setting("appearance", "light")
+    assert 'data-theme="light"' in page()
+    api.change_setting("look", "native")
+    assert shown == ["light"]
+
+
+def test_remembered_products_can_be_forgotten(make_api, monkeypatch):
+    saved = []
+    monkeypatch.setattr(web_app, "load_choices", lambda: {"UE 1|BORD": {}, "UE 2|STOL": {}})
+    monkeypatch.setattr(web_app, "save_choices", lambda choices: saved.append(dict(choices)))
+    api = make_api()
+    assert api.hello()["remembered"] == 2
+    assert api.forget_choices() == {"remembered": 0}
+    assert saved == [{}] and api.remembered_choices() == {"remembered": 0}
 
 
 def test_only_the_webshop_is_opened(make_api, monkeypatch):

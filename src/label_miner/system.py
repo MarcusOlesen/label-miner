@@ -50,6 +50,24 @@ def is_dark() -> bool:
     return True
 
 
+def show_appearance(window, appearance: str) -> None:
+    """Give a pywebview window's frame - on a Mac, everything the system draws
+    for the app - the look of the setting "appearance"; "system" follows the
+    computer again."""
+    if IS_MAC:
+        from AppKit import NSAppearance, NSApplication
+        from PyObjCTools import AppHelper
+
+        name = {"dark": "NSAppearanceNameDarkAqua", "light": "NSAppearanceNameAqua"}.get(appearance)
+        look = NSAppearance.appearanceNamed_(name) if name else None
+        AppHelper.callAfter(NSApplication.sharedApplication().setAppearance_, look)
+    elif IS_WINDOWS:
+        # pywebview asks this each time the computer's look changes
+        form = window.native
+        form.is_dark_theme = lambda: is_dark() if appearance == "system" else appearance == "dark"
+        form.update_title_bar_theme()
+
+
 def translate_menus() -> None:
     """Give the items a Mac puts in the menu bar itself Danish names."""
     if IS_MAC:

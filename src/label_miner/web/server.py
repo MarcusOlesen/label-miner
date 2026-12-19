@@ -32,10 +32,12 @@ PREVIEWS_KEPT = 6  # about 0.5 MB each
 
 class Server:
     """A WSGI app. ``shown_photo(batch, number, from_original)`` gives a photo
-    as a PIL image, or raises LookupError."""
+    as a PIL image, or raises LookupError. ``theme()`` is "dark" or "light":
+    the page is that from the first moment, so it doesn't flash."""
 
-    def __init__(self, shown_photo: Callable):
+    def __init__(self, shown_photo: Callable, theme: Callable[[], str]):
         self.shown_photo = shown_photo
+        self.theme = theme
         self.secret = secrets.token_urlsafe(24)
         self._previews: OrderedDict[str, bytes] = OrderedDict()
         self._lock = threading.Lock()
@@ -71,7 +73,10 @@ class Server:
             ("Content-Security-Policy", POLICY),
             ("X-Content-Type-Options", "nosniff"),
         ]
-        return "200 OK", headers, file.read_bytes()
+        content = file.read_bytes()
+        if path == "index.html":
+            content = content.replace(b'data-theme="light"', f'data-theme="{self.theme()}"'.encode(), 1)
+        return "200 OK", headers, content
 
     def _photo(self, path: str, query: str) -> bytes:
         """photo/<secret>/<batch>/<number>?small=1&original=1&v=<revision>"""

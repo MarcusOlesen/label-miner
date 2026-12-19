@@ -15,15 +15,13 @@
   --control-height: 32px; --control-room: 12px; --edge: 1px; --radius: 6px; --radius-large: 8px; --picture: 44px;
 }
 :root[data-look="native"][data-platform="mac"] { --family: -apple-system, system-ui, sans-serif; --body: 13px/18px var(--family); }
-@media (prefers-color-scheme: dark) {
-  :root[data-look="native"] {
-    --bg: #1e1f22; --chrome: #26272b; --side: #242529; --panel: #26272b; --dialog: #2b2d31; --field: #1a1b1e; --button: #303236; --hover: #3a3d43;
-    --text: #f2f3f5; --text-2: #b4b8bf; --text-3: #979ca4;
-    --border: #3a3d43; --control: #7c828b; --focus: #7ab4ff; --selection: #24497a;
-    --primary: #1f6fd8; --approve: #1f6fd8; --ok: #6dcb86; --ok-tint: #18341f; --warn: #f2b65c; --warn-icon: #e3a03c; --warn-tint: #3a2c14;
-    --picked: #4f95ee; --on-picked: #0d1520; --picked-tint: #14223a; --offer-edge: #3a3d43;
-    --photo-bg: #141517;
-  }
+:root[data-look="native"][data-theme="dark"] {
+  --bg: #1e1f22; --chrome: #26272b; --side: #242529; --panel: #26272b; --dialog: #2b2d31; --field: #1a1b1e; --button: #303236; --hover: #3a3d43;
+  --text: #f2f3f5; --text-2: #b4b8bf; --text-3: #979ca4;
+  --border: #3a3d43; --control: #7c828b; --focus: #7ab4ff; --selection: #24497a;
+  --primary: #1f6fd8; --approve: #1f6fd8; --ok: #6dcb86; --ok-tint: #18341f; --warn: #f2b65c; --warn-icon: #e3a03c; --warn-tint: #3a2c14;
+  --picked: #4f95ee; --on-picked: #0d1520; --picked-tint: #14223a; --offer-edge: #3a3d43;
+  --photo-bg: #141517;
 }
 
 [data-look="native"] {
