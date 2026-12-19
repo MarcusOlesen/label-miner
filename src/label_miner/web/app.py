@@ -13,6 +13,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 import webview
@@ -303,6 +304,13 @@ class Api:
         """A product's page on the webshop, in the user's own browser."""
         if url.startswith(f"{SHOP_URL}/"):
             webbrowser.open(url)
+        return {}
+
+    @answered
+    def search_in_browser(self, text: str) -> dict:
+        """The webshop's own search, in the user's own browser."""
+        text = text.strip()
+        webbrowser.open(f"{SHOP_URL}/search?q={quote(text)}" if text else SHOP_URL)
         return {}
 
     def _shown_photo(self, batch: int, number: int, from_original: bool):

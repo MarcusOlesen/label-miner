@@ -1,4 +1,4 @@
-/* Direction A, "Hjemme": the computer's own look. The system's font, quiet
+/* The look "Liste": the computer's own look. The system's font, quiet
    greys and one blue; as dense as the programs around it. */
 
 :root[data-look="native"] {

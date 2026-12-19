@@ -167,6 +167,18 @@ def test_a_correction_is_only_for_the_number_searched_for():
     assert edit.fields["mk_varenummer"] == "101388"
 
 
+def test_the_products_page():
+    record = a_record(SOFA, CHAIR)
+    record.url = "https://shop/read"
+    edit = LabelEdit(record)
+    assert edit.product_url == "https://shop/read"
+    edit.pick(1)
+    assert edit.product_url == CHAIR.url
+    edit.pick(1)
+    edit.update({"mk_varenummer": "999999"})  # another product than the one read
+    assert edit.product_url == ""
+
+
 def test_it_searches_for_the_labels_own_words():
     edit = LabelEdit(a_record(SOFA))
     edit.pick(0)

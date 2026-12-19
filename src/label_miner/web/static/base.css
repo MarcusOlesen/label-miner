@@ -69,13 +69,17 @@ body.dropping::after { content: "Slip for at læse billederne"; position: fixed;
 .question > div { min-width: 0; }
 .question > .ic { color: var(--warn-icon); margin-top: 4px; }
 .question .others { margin-top: 6px; color: var(--text-2); font-size: var(--small-size); line-height: 1.45; }
-.offers-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
-.offers-head span { color: var(--text-3); font-size: var(--small-size); white-space: nowrap; }
+.offers-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: var(--small-size); white-space: nowrap; }
+.offers-tools .hint { color: var(--text-3); }
+.website { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.website:hover { background: var(--hover); }
 .search { display: flex; align-items: center; gap: 8px; height: calc(var(--control-height) + 2px); padding: 0 3px 0 10px; margin-bottom: 8px; border: var(--edge) solid var(--control); border-radius: var(--radius); background: var(--field); color: var(--text-2); }
 .search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
 .search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); outline: none; }
 .search input::-webkit-search-cancel-button { display: none; }
-.search .button { border-color: transparent; background: var(--hover); }
+.search .button:not(.primary) { border-color: transparent; background: var(--hover); }
+.search-label { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); }
+.search-label:hover { background: var(--hover); color: var(--text); }
 .answer { margin: 0 0 8px; color: var(--text-2); font-size: var(--small-size); line-height: 1.4; }
 .answer.ok { color: var(--ok); }
 .offers { display: flex; flex-direction: column; gap: 6px; }

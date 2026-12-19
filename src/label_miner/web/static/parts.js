@@ -81,26 +81,47 @@ export function question({ state }) {
 }
 
 // The webshop's products. Picking one only fills in the fields
-export function offers({ state, actions }) {
+export function offers({ state, actions, search }) {
   const { label, working } = state;
   const { candidates, answer } = label;
   const searching = working === "search";
   return [
-    h("div.offers-head", {},
-      h("h3", {}, candidates.length ? "Hvilken vare er det?" : "Find varen på hjemmesiden"),
-      candidates.length > 0 && h("span", {}, candidates.length === 1 ? "Tryk 1" : `Tryk 1–${Math.min(9, candidates.length)}`)),
-    h("form.search", { role: "search", onsubmit: (event) => { event.preventDefault(); actions.search(); } },
-      icon("search", 18),
-      h("input", {
-        type: "search", "data-search": true, key: "search", "aria-label": "Søg på hjemmesiden efter nummer eller navn",
-        placeholder: "Nummer eller navn", value: state.searchText, spellcheck: "false", autocomplete: "off",
-        oninput: (event) => { state.searchText = event.target.value; },
-      }),
-      h("button.button.small", { type: "submit", key: "search-button", disabled: searching }, searching ? "Søger…" : "Søg")),
+    h("h3", {}, candidates.length ? "Hvilken vare er det?" : "Find varen på hjemmesiden"),
+    searchBar({ actions, search, searching }),
+    h("div.offers-tools", {},
+      h("button.website", { type: "button", key: "website", onclick: () => actions.openWebsite() }, icon("link", 16), h("span")),
+      candidates.length > 0 && h("span.hint", {}, candidates.length === 1 ? "Tryk 1" : `Tryk 1–${Math.min(9, candidates.length)}`)),
     answer && !searching && h("p.answer", { class: answer.ok ? "ok" : "" }, answer.message),
     h("div.offers", { role: "radiogroup", "aria-label": "Varer på hjemmesiden", "aria-busy": String(searching) },
       candidates.map((product, index) => offer(product, index, label, actions))),
   ];
+}
+
+// It says what the label's fields do, until the user types something else in it
+function searchBar({ actions, search, searching }) {
+  const form = h("form.search", { role: "search", onsubmit: (event) => { event.preventDefault(); actions.search(); } },
+    icon("search", 18),
+    h("input", {
+      type: "search", "data-search": true, key: "search", "aria-label": "Søg på hjemmesiden efter nummer eller navn",
+      placeholder: "Nummer eller navn", value: search().text, spellcheck: "false", autocomplete: "off",
+      oninput: (event) => actions.typeSearch(event.target.value),
+    }),
+    h("button.search-label", {
+      type: "button", key: "search-label", title: "Brug labelens nummer og navn igen", "aria-label": "Brug labelens nummer og navn igen",
+      onclick: (event) => { event.target.closest("form").querySelector("input").focus(); actions.typeSearch(null); },
+    }, icon("undo", 16)),
+    h("button.button.small", { type: "submit", key: "search-button", disabled: searching }, searching ? "Søger…" : "Søg"));
+  return form;
+}
+
+// While the user types, only what changes is drawn: the field typed in stays
+export function showSearch(place, { text, own, changed, url }) {
+  const input = place.querySelector("[data-search]");
+  if (!input) return;
+  if (input.value !== text) input.value = text;
+  place.querySelector(".search-label").hidden = !own;
+  place.querySelector(".search .button").classList.toggle("primary", changed);
+  place.querySelector(".website span").textContent = url ? "Åbn varen i browseren" : "Søg i browseren";
 }
 
 function offer(product, index, label, actions) {
@@ -214,10 +235,9 @@ export function settingsView({ state, actions }) {
         h("button.button.only-icon", { type: "button", key: "back", title: "Tilbage (Esc)", "aria-label": "Tilbage", onclick: () => actions.closeSettings() }, icon("back")),
         h("h1", {}, "Indstillinger")),
       body: () => h("div.settings-scroll", { "data-scroll": "settings" }, h("div.settings-page", {},
-        section("Udseende",
-          choice("label", "Labelen", "Labelen vises, som den ser ud, og rettes direkte."),
-          choice("native", "Hjemme", "Ligner computerens egne programmer, med en liste og felter."),
-          h("p.hint", {}, "Begge er med, mens de prøves. Kun det ene bliver tilbage.")),
+        section("Visning",
+          choice("label", "Label", "Labelen vises, som den ser ud, og du retter direkte på den."),
+          choice("native", "Liste", "Alle labels står i en liste, og du retter i felter.")),
         section("Excel-filen",
           toggle("save_excel", "Gem Excel-filen automatisk", "Når alle labels er gennemset, og igen, når du retter noget."),
           toggle("open_excel", "Åbn Excel-filen, når den er gemt", "Kun første gang, den bliver gemt."),

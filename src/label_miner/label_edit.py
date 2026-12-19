@@ -230,6 +230,14 @@ class LabelEdit:
         is_found_price = self.fields["price"] and self.fields["price"] == self._found_price
         return bool(self._number_changed and self.record.url and is_found_price and not self.part)
 
+    @property
+    def product_url(self) -> str:
+        """The product's page on the webshop: the picked one's, or the one the
+        label was read as. "" when the number is now another one."""
+        if self.selected is not None:
+            return self.candidates[self.selected].url
+        return "" if self._number_changed else self.record.url
+
     def apply(self) -> tuple[str, str, Candidate] | None:
         """Write the label to its record: it is approved. Returns the choice to
         remember (see choices.remember_choice) - the label's own number and name,

@@ -1,4 +1,4 @@
-// Direction B, "Labelen": the label is the interface. What was read is set as a
+// The look "Label": the label is the interface. What was read is set as a
 // label of the same design as the one in the photo, next to it, and corrected
 // there.
 

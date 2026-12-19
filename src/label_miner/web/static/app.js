@@ -5,7 +5,7 @@
 import { api, Problem } from "./bridge.js";
 import { h, put } from "./dom.js";
 import { PhotoView } from "./photo.js";
-import { settingsView } from "./parts.js";
+import { settingsView, showSearch } from "./parts.js";
 import * as labelLook from "./look-label.js";
 import * as nativeLook from "./look-native.js";
 
@@ -31,7 +31,8 @@ const state = {
   stay: false, // the user is looking at all the labels of a finished batch
   label: null, // the one in review, see BatchSession.open
   fields: {}, // what its fields say now
-  searchText: "",
+  ownSearch: null, // what the user typed in the search bar; null: it says what the label does
+  searched: "", // what was searched for last
   checks: [], // what stands in the way of approving it
   working: "", // "search" or "approve" while that is going on
   copied: false,
@@ -58,7 +59,7 @@ function draw(...only) {
   if (!state.ready) return;
   const name = `${state.settings.look} ${state.view}`;
   photoView.element.inert = isReading();
-  const context = { state, actions, photo: photoView.element, photoAddress };
+  const context = { state, actions, search, photo: photoView.element, photoAddress };
   const look = LOOKS[state.settings.look] ?? labelLook;
   const { frame, regions } = state.view === "settings" ? settingsView(context) : look[state.view](context);
   const fresh = app.dataset.view !== name;
@@ -71,6 +72,7 @@ function draw(...only) {
   for (const [region, content] of Object.entries(regions)) {
     if (fresh || !only.length || only.includes(region)) put(places[region], content());
   }
+  if (state.view === "review") showSearch(app, search());
   document.title = state.batch ? `${state.batch.name} – Label Miner` : "Label Miner";
 }
 
@@ -204,6 +206,29 @@ const leaveBatch = async (unsaved) =>
 
 // ---- What the user does -----------------------------------------------------------
 
+// The label's number and name: what the fields say, but the label's own words
+// where a picked product's are in the fields (LabelEdit.own_words)
+function labelWords() {
+  const { label, fields } = state;
+  return ["mk_varenummer", "varenavn"]
+    .map((key, index) => (fields[key] === label.fields[key] ? label.own_words[index] : fields[key]))
+    .join(" ").trim();
+}
+
+// For parts.js: what the search bar says, and what it can do
+function search() {
+  const { label, fields, ownSearch } = state;
+  const words = labelWords();
+  const text = ownSearch ?? words;
+  return {
+    text,
+    own: text.trim() !== words, // the user's own, not the label's
+    changed: text.trim() !== "" && text.trim() !== state.searched,
+    // Where the product is; a number that has been corrected is another product's
+    url: label.selected !== null || fields.mk_varenummer === label.fields.mk_varenummer ? label.url : "",
+  };
+}
+
 const waitingIds = () => state.queue.filter((id) => state.photos[id]?.status === "review");
 const isReading = () => state.photos[state.label?.id]?.status === "reading";
 const outOfReview = () => (state.batch?.settled && !state.stay ? "done" : "read");
@@ -214,9 +239,10 @@ function showLabel(label) {
   state.fields = { ...label.fields };
   if (another) {
     state.checks = [];
+    state.ownSearch = null;
+    state.searched = labelWords();
     openedAt = performance.now();
   }
-  state.searchText = label.search_text;
   photoView.show(label, photoSource);
 }
 
@@ -311,6 +337,10 @@ const actions = {
 
   type(key, value) {
     state.fields[key] = value;
+    if (["mk_varenummer", "varenavn"].includes(key)) {
+      state.ownSearch = null; // the search bar follows what is corrected
+      showSearch(app, search());
+    }
     if (state.checks.length) {
       state.checks = [];
       draw("checks");
@@ -329,8 +359,14 @@ const actions = {
       : `${label.candidates[label.selected].name} er valgt. Labelen er ikke godkendt endnu.`);
   },
 
+  // Typed in the search bar: the fields stay as they are. null: back to the label's
+  typeSearch(value) {
+    state.ownSearch = value;
+    showSearch(app, search());
+  },
+
   async search() {
-    const text = state.searchText.trim();
+    const text = search().text.trim();
     if (state.working || !text) return;
     const { id } = state.label;
     state.working = "search"; // the fields can't be typed in meanwhile
@@ -339,7 +375,7 @@ const actions = {
     state.working = "";
     if (label && id === state.label?.id) {
       showLabel(label);
-      state.searchText = text;
+      state.searched = text;
       state.checks = [];
       say(label.answer?.message ?? "");
     }
@@ -384,6 +420,10 @@ const actions = {
   },
 
   openProduct: (url) => attempt(() => api.open_product(url)),
+  openWebsite() {
+    const { url, text } = search();
+    return attempt(() => (url ? api.open_product(url) : api.search_in_browser(text)));
+  },
 
   // ---- The result
 

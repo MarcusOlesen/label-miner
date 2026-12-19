@@ -181,9 +181,9 @@ src/label_miner/
     static/           the page, in plain HTML, CSS and JavaScript; nothing to build:
       app.js            its state, what the user can do, the keys
       parts.js          what both looks share
-      look-label.js     the look "Labelen" (label.css): the label is set as its design says, and
+      look-label.js     the look "Label" (label.css): the label is set as its design says, and
                         corrected there. A new design's Layout in designs.py is all it needs
-      look-native.js    the look "Hjemme" (native.css): a list, the photo and fields
+      look-native.js    the look "Liste" (native.css): a list, the photo and fields
       label.js          a label drawn from its Layout
       photo.js          the photo: zoom, turn, cut
   ui/             the old Tkinter windows (python -m label_miner.ui):

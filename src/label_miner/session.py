@@ -489,12 +489,12 @@ class BatchSession:
             ],
             "selected": edit.selected,
             "answer": asdict(edit.answer) if edit.answer else None,
-            "search_text": " ".join(edit.own_words).strip(),
+            "own_words": list(edit.own_words),
             "part": edit.part,
             "box": record.label_box,
             "edited_photo": record.working_image is not None,
             "raw_text": record.raw_text,
-            "url": record.url,
+            "url": edit.product_url,
         }
 
     def _sheet(self) -> dict:

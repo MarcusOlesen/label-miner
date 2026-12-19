@@ -1,4 +1,4 @@
-/* Direction B, "Labelen": the greys of the plastic wrap the labels are taped
+/* The look "Label": the greys of the plastic wrap the labels are taped
    on, white label paper, black print. Green means Godkend (and what is ready)
    and nothing else; amber marks what to check. In the dark the paper is dimmed
    but still paper. Atkinson Hyperlegible is made to tell 1/l/I and 0/O apart. */
@@ -118,7 +118,7 @@
   .question p { color: var(--text-2); font-size: 15px; line-height: 22px; max-width: 44em; }
   .work { display: grid; grid-template-columns: minmax(250px, 340px) minmax(230px, 1fr); gap: 24px; align-items: start; }
   .beside { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
-  .offers-head h3 { font: var(--heading); }
+  .region-offers h3 { font: var(--heading); margin-bottom: 8px; }
   .offer-text b { font-size: 15px; line-height: 20px; }
   .region-footer, .region-checks { flex: none; }
   .region-checks:empty { display: none; }

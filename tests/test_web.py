@@ -274,3 +274,6 @@ def test_only_the_webshop_is_opened(make_api, monkeypatch):
     api.open_product(f"{web_app.SHOP_URL}/products/x")
     api.open_product("file:///C:/Windows")
     assert opened == [f"{web_app.SHOP_URL}/products/x"]
+    api.search_in_browser(" Bord, Ø80 & co ")
+    api.search_in_browser("")
+    assert opened[1:] == [f"{web_app.SHOP_URL}/search?q=Bord%2C%20%C3%9880%20%26%20co", web_app.SHOP_URL]
