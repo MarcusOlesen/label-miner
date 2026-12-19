@@ -39,6 +39,11 @@ const state = {
   copied: false,
 };
 
+// An error in here goes in the log file: the program has no console to show it in
+const report = (error) => { api.report(String(error?.stack ?? error)).catch(() => {}); };
+window.addEventListener("error", (event) => report(event.error ?? event.message));
+window.addEventListener("unhandledrejection", (event) => report(event.reason));
+
 const app = document.getElementById("app");
 const live = document.getElementById("live");
 let places = {};
@@ -115,7 +120,7 @@ async function attempt(work) {
   try {
     return await work();
   } catch (problem) {
-    if (!(problem instanceof Problem)) console.error(problem);
+    if (!(problem instanceof Problem)) report(problem);
     await tell(problem.title ?? "Det gik galt", problem.message);
     if (problem.stale && state.view === "review" && state.label) {
       state.working = "";

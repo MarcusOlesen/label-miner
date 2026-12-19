@@ -23,6 +23,7 @@ import requests
 
 from .choices import remembered_choice
 from .config import APP_VERSION, SHOP_API_URL
+from .error_log import log_error
 from .names import danish_search_text, name_tokens, token_coverage, words_for_number
 from .parsing import PART_SUFFIX_RE
 from .records import Candidate, Product, ShopResult, Warning
@@ -421,6 +422,7 @@ class Shop:
         except Exception as error:
             with self._lock:
                 self._failure = (time.monotonic(), error)
+            log_error("The webshop couldn't be asked", error, trace=False)
             raise
         products = [product for product in products if product is not None]
         with self._lock:

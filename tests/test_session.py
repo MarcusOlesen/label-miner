@@ -369,3 +369,16 @@ def test_a_corrected_number_is_not_approved_with_the_old_product(make):
     answer = session.approve(0, revision, {"mk_varenummer": "222222"})
     assert [check["code"] for check in answer["checks"]] == ["other_number"]
     assert statuses(session) == ["review"] and not session.choices
+
+
+def test_an_error_in_the_last_lookup_does_not_stop_the_batch(make, monkeypatch):
+    def broken(self, record, choices=None):
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(FakeReader, "look_up_again", broken)
+    down = Warning("shop", "Hjemmesiden svarer ikke")
+    session = make(a_record("a.jpg", down, lookup_failed=True))
+    assert not session.overview()["reading"]
+    assert statuses(session) == ["review"]
+    session.skip(0)
+    assert session.settled and session.exported

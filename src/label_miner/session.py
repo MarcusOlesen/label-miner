@@ -23,6 +23,7 @@ from . import batch
 from .choices import remember_choice, save_choices
 from .config import EXCEL_COLUMNS, OCR_WORKERS
 from .designs import layout_of
+from .error_log import log_error
 from .label_edit import LabelEdit
 from .parsing import number_and_name
 from .photo_edit import PhotoEdit, edited_photo, shown_photo
@@ -116,7 +117,10 @@ class BatchSession:
                     self._read += 1
                     self._take_record(self._photos[number], record)
                 self.notify({number})
-        self._look_up_failed_again()
+        try:
+            self._look_up_failed_again()
+        except Exception as error:  # the labels wait for the user, as they did before it
+            log_error("Looking up again what the shop didn't answer", error)
         with self._lock:
             self._busy = False
         self._settled()
@@ -144,7 +148,7 @@ class BatchSession:
         try:
             record = self.reader.read(path, **self._read_options())
         except Exception as error:  # one bad photo mustn't stop the rest
-            debug_log(f"{path.name}: {error!r}")
+            log_error(f"Reading {path.name}", error)
             record = Record(path, warnings=[photo_error(f"Behandling af billedet fejlede: {error}")])
         debug_log(f"\n===== {path.name} =====\n{record.raw_text}\n{record.label}")
         return record, time.perf_counter() - started
@@ -324,7 +328,7 @@ class BatchSession:
             self.reader.shop.forget_failure()
             reading = self.reader.read(photo.path, image, **self._read_options())
         except Exception as error:
-            debug_log(f"{photo.path.name}: {error!r}")
+            log_error(f"Reading {photo.path.name} again", error)
             with self._lock:
                 # Nothing new was read: the label is as it was, but to be checked
                 photo.record.warnings = [photo_error(f"Billedet kunne ikke læses igen: {error}")]
@@ -387,6 +391,7 @@ class BatchSession:
                     else f"Der må ikke gemmes i {self.export_path.parent}. Kopiér resultatet i stedet."
                 )
             except Exception as error:
+                log_error("Saving the Excel file", error)
                 failure = str(error)
             with self._lock:
                 self.export_failure = failure
@@ -398,7 +403,7 @@ class BatchSession:
             try:
                 open_file(self.export_path)
             except OSError as error:  # it is saved all the same, and the window says where
-                debug_log(f"Could not open {self.export_path}: {error}")
+                log_error(f"Opening {self.export_path.name}", error, trace=False)
         return not failure
 
     def _records(self) -> list[Record]:

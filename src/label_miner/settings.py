@@ -9,8 +9,8 @@ never fails over its settings.
 import json
 from pathlib import Path
 
+from .error_log import log_error
 from .system import data_dir
-from .util import debug_log
 
 DEFAULTS = {
     # STK = the label's Antal instead of one per photo (see batch.pieces)
@@ -51,7 +51,7 @@ def load_settings(path: Path | None = None) -> dict:
     except FileNotFoundError:
         return settings
     except (OSError, ValueError) as error:
-        debug_log(f"Could not read settings {path}: {error}")
+        log_error("Could not read settings", error, trace=False)
         return settings
     if isinstance(saved, dict):
         for key, default in DEFAULTS.items():
@@ -69,4 +69,4 @@ def save_settings(settings: dict, path: Path | None = None) -> None:
         temporary.write_text(json.dumps(settings, indent=1, ensure_ascii=False), encoding="utf-8")
         temporary.replace(path)  # never leaves a half-written file
     except OSError as error:
-        debug_log(f"Could not save settings {path}: {error}")
+        log_error("Could not save settings", error, trace=False)

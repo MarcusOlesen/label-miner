@@ -23,11 +23,11 @@ import json
 from datetime import date
 from pathlib import Path
 
+from .error_log import log_error
 from .names import name_tokens
 from .parsing import WHITESPACE_RE
 from .records import Candidate
 from .settings import settings_path
-from .util import debug_log
 
 Choices = dict  # key -> {variant_id, url, name, count, last}
 
@@ -53,7 +53,7 @@ def load_choices(path: Path | None = None) -> Choices:
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as error:
-        debug_log(f"Could not read remembered choices {path}: {error}")
+        log_error("Could not read remembered choices", error, trace=False)
         return {}
     if not isinstance(saved, dict) or not isinstance(saved.get("choices"), dict):
         return {}
@@ -84,7 +84,7 @@ def save_choices(choices: Choices, path: Path | None = None) -> None:
         temporary.write_text(json.dumps(content, indent=1, ensure_ascii=False), encoding="utf-8")
         temporary.replace(path)
     except OSError as error:
-        debug_log(f"Could not save remembered choices {path}: {error}")
+        log_error("Could not save remembered choices", error, trace=False)
 
 
 def remember_choice(choices: Choices, mk_varenummer: str, varenavn: str, candidate: Candidate) -> bool:

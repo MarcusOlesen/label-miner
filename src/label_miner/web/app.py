@@ -22,6 +22,7 @@ from webview.dom import DOMEventHandler
 from ..batch import NoPhotosError, PhotoInput, clean_up_old_extract_dirs, open_photos
 from ..choices import load_choices, save_choices
 from ..config import APP_VERSION, MANUAL_NAME, SHOP_URL, SUPPORTED_EXTENSIONS
+from ..error_log import log_error, log_uncaught_errors
 from ..ocr import create_ocr_engine
 from ..photo_edit import PhotoEdit
 from ..pipeline import LabelReader
@@ -54,7 +55,7 @@ def answered(method):
         except StaleLabelError as error:
             return {"error": {"title": "Labelen er ændret", "message": str(error), "stale": True}}
         except Exception as error:
-            debug_log(f"{method.__name__}: {error!r}")
+            log_error(f"The window asked for {method.__name__}", error)
             return {"error": {"title": "Det gik galt", "message": str(error) or type(error).__name__}}
 
     return call
@@ -100,7 +101,7 @@ class Api:
         try:
             reader = self._reader_factory()
         except Exception as error:
-            debug_log(f"Loading the OCR models failed: {error!r}")
+            log_error("Starting the text recognition", error)
             self._engine = {"state": "failed", "message": str(error)}
         else:
             with self._lock:
@@ -396,6 +397,12 @@ class Api:
         open_file(manual if manual.exists() else REPO_ROOT / "docs" / MANUAL_NAME)
         return {}
 
+    @answered
+    def report(self, text: str) -> dict:
+        """An error in the page itself, for the log."""
+        log_error(f"The page: {str(text)[:2000]}")
+        return {}
+
     # ---- The window ---------------------------------------------------------
 
     def _on_closing(self):
@@ -496,6 +503,7 @@ def fitted(size: tuple[int, int], area: tuple[int, int] | None) -> tuple[int, in
 
 
 def main() -> None:
+    log_uncaught_errors()
     area = work_area()
     width, height = fitted(SIZE, area)
     api = Api([argument for argument in sys.argv[1:] if not argument.startswith("--")])

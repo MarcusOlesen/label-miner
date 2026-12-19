@@ -156,6 +156,7 @@ python -m label_miner                           # start the app (--debug prints 
 src/label_miner/
   config.py       constants: shop URL, sizes, workers, export columns
   settings.py     the user's settings, kept in a small JSON file
+  error_log.py    what went wrong, in label-miner.log next to the settings
   system.py       what differs between Windows and the Mac
   mac.py          asking a Mac whether it is dark
   choices.py      products the user picked for a label, suggested first next time
