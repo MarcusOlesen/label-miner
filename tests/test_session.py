@@ -226,6 +226,23 @@ def test_lookups_that_failed_are_tried_again(make):
     assert statuses(session) == ["approved"]
 
 
+def test_a_shop_that_still_does_not_answer_is_asked_only_once_more(make):
+    down = Warning("shop", "Hjemmesiden svarer ikke")
+    session = make(*(a_record(name, down) for name in ("a.jpg", "b.jpg")))
+    for photo in session._photos:
+        photo.record.lookup_failed = True
+    asked = []
+
+    def still_down(record, choices=None):
+        asked.append(record.path.name)
+        return Record(record.path, label=record.label, warnings=[down], lookup_failed=True)
+
+    session.reader.look_up_again = still_down
+    session._look_up_failed_again()
+    assert asked == ["a.jpg"]
+    assert statuses(session) == ["review", "review"]
+
+
 @pytest.mark.parametrize("warnings, status", [([], "approved"), ([VARIANT], "review")])
 def test_reading_a_photo_again(make, tmp_path, warnings, status):
     from PIL import Image

@@ -12,6 +12,8 @@ on:
       - requirements.txt
       - pyproject.toml
       - src/label_miner/system.py
+      - src/label_miner/mac.py
+      - src/label_miner/web/**
   workflow_dispatch:
   workflow_call:
 

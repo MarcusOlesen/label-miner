@@ -116,12 +116,10 @@ asks, `LABEL_MINER_RECORD_SHOP=1` records the missing ones (see `tests/harness.p
 - `test_parsing.py` covers the parser and the webshop name matching, using tricky real examples.
 - `test_batch.py` covers zip extraction, the export rows and the temp-folder clean-up, which never
   touches a folder another running instance uses.
-- `test_ui.py` and `test_app.py` (marked `gui`) test the review window's behaviour, and a whole
-  batch driven through the main window from photos to Excel. They are about the old windows.
-- `test_session.py` and `test_label_edit.py` cover the same rules without any windows, and `test_web.py`
-  what is between them and the page: what it is served, and a batch from photos to Excel.
-- `test_next_step.py` covers what the main window says to do at each point of a batch, and
-  `test_theme.py` that every text colour can be read, in both looks.
+- `test_session.py` and `test_label_edit.py` cover a batch and the rules for approving a label, without
+  any windows, and `test_web.py` what is between them and the page: what it is served, and a batch from
+  photos to Excel. It is skipped when pywebview isn't installed (`.[gui]`).
+- `test_next_step.py` covers what the window says to do at each point of a batch.
 
 GitHub runs them on Windows and on a Mac for every push.
 
@@ -139,8 +137,7 @@ labels to the answer key, marked `"checked": false` until they have been looked 
 
 ## Getting started
 
-Requires Python 3.10+ on Windows or a Mac. (On a Mac, use Python from python.org: the one that comes
-with it has an old Tk. Activate with `source .venv/bin/activate`.)
+Requires Python 3.10+ on Windows or a Mac. (On a Mac, activate with `source .venv/bin/activate`.)
 
 ```powershell
 python -m venv .venv
@@ -151,7 +148,6 @@ ruff check . && ruff format --check .
 
 pip install -e .[ocr,gui] -c requirements.txt   # the OCR engine (RapidOCR, models included)
 python -m label_miner                           # start the app (--debug prints what it reads)
-python -m label_miner.ui                        # the old windows, to compare with
 ```
 
 ## Project layout
@@ -161,7 +157,7 @@ src/label_miner/
   config.py       constants: shop URL, sizes, workers, export columns
   settings.py     the user's settings, kept in a small JSON file
   system.py       what differs between Windows and the Mac
-  mac.py          what Tk can't do on a Mac
+  mac.py          asking a Mac whether it is dark
   choices.py      products the user picked for a label, suggested first next time
   records.py      the typed records: Label, Candidate, ShopResult, Record
   ocr.py          OCR engine, text blocks, the label's lines in reading order
@@ -188,16 +184,6 @@ src/label_miner/
       look-native.js    the look "Classic" (native.css): a list, the photo and fields
       label.js          a label drawn from its Layout
       photo.js          the photo: zoom, turn, cut
-  ui/             the old Tkinter windows (python -m label_miner.ui):
-    app.py            the main window, and reading a batch in the background
-    results_list.py   the list of photos
-    settings_page.py  the settings
-    review_window.py  one doubtful label: the question, the fields, the verdict
-    product_cards.py  the webshop's suggestions
-    photo_view.py     the photo: zoom, turn, crop
-    dialogs.py        questions and messages
-    menu_bar.py       the Mac's menu bar
-    theme.py          colours, fonts and small shared widgets
 tests/            pytest suite, replay harness and fixtures
 tools/            regression run over a private photo set, check of the built programs
 docs/manual/      generators for the Danish manual, guides and practice pack

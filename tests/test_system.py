@@ -27,3 +27,7 @@ def test_settings_have_a_folder_of_their_own(monkeypatch, tmp_path):
 def test_a_file_that_cannot_be_opened_is_an_os_error(tmp_path):
     with pytest.raises(OSError):
         system.open_file(tmp_path / "findes-ikke.xlsx")
+
+
+def test_the_computer_says_whether_it_is_dark():
+    assert system.is_dark() in (True, False)

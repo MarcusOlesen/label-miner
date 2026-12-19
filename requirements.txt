@@ -21,8 +21,6 @@ pywebview==6.2.1
 rapidocr==3.9.2
 requests==2.34.2
 shapely==2.2.0
-sv_ttk==2.6.1
-tkinterdnd2==0.6.3
 
 # Development and build
 pytest==9.1.1

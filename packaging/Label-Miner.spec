@@ -61,11 +61,9 @@ EXCLUDES = UNUSED_RAPIDOCR_ENGINES + [
     "jedi",
     "IPython",
     "tensorboard",
-    # The old windows (label_miner.ui), which the app no longer opens
+    # Python's own windows, which Pillow can draw in; the app has none
     "tkinter",
     "_tkinter",
-    "sv_ttk",
-    "tkinterdnd2",
 ]
 
 

@@ -1,7 +1,6 @@
 """What differs between Windows and the Mac - everything else is the same code.
 
-(Linux works too, for development: it takes the Mac's way of doing things,
-apart from the fonts.)
+(Linux works too, for development: it takes the Mac's way of doing things.)
 """
 
 import contextlib
@@ -12,26 +11,6 @@ from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
-
-# The system's own font, and the size (points) its programs use for text: a
-# point is 1/72" on a Mac's screen and 1/96" on Windows, hence the difference.
-if IS_WINDOWS:
-    FONT_FAMILY, BASE_FONT_SIZE = "Segoe UI", 10
-elif IS_MAC:
-    FONT_FAMILY, BASE_FONT_SIZE = ".AppleSystemUIFont", 13
-else:
-    FONT_FAMILY, BASE_FONT_SIZE = "DejaVu Sans", 10
-
-
-def use_sharp_text() -> None:
-    """Draw at the screen's own resolution. Without this Windows enlarges the
-    finished picture on a laptop set to 125 or 150 %, which is blurry. Must be
-    called before the first window is made."""
-    if IS_WINDOWS:
-        import ctypes
-
-        with contextlib.suppress(OSError, AttributeError):
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
 
 
 def is_dark() -> bool:
@@ -90,37 +69,6 @@ def show_appearance(window, appearance: str) -> None:
         form = window.native
         form.is_dark_theme = lambda: is_dark() if appearance == "system" else appearance == "dark"
         form.update_title_bar_theme()
-
-
-def translate_menus() -> None:
-    """Give the items a Mac puts in the menu bar itself Danish names."""
-    if IS_MAC:
-        from . import mac
-
-        mac.translate_menus()
-
-
-def set_title_bar(window, dark: bool) -> None:
-    """Make a Tk window's title bar dark or light, like the window under it,
-    whatever the system's own look is. Older systems just keep theirs."""
-    window.update_idletasks()  # a new window has no title bar to change before this
-    if IS_MAC:
-        with contextlib.suppress(Exception):  # tk.TclError; needs Tk 8.6.14
-            window.tk.call(
-                "::tk::unsupported::MacWindowStyle", "appearance", window, "darkaqua" if dark else "aqua"
-            )
-    elif IS_WINDOWS:
-        import ctypes
-
-        DWMWA_USE_IMMERSIVE_DARK_MODE = 20
-        value = ctypes.c_int(dark)
-        with contextlib.suppress(OSError, AttributeError):
-            ctypes.windll.dwmapi.DwmSetWindowAttribute(
-                ctypes.c_void_p(int(window.wm_frame(), 16)),
-                DWMWA_USE_IMMERSIVE_DARK_MODE,
-                ctypes.byref(value),
-                ctypes.sizeof(value),
-            )
 
 
 def open_file(path: Path) -> None:

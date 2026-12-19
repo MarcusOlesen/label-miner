@@ -22,10 +22,6 @@ which users install themselves with pip. The programs on the
 | [PyObjC](https://pyobjc.readthedocs.io/) | MIT | pywebview on a Mac |
 | Python | PSF | runtime |
 
-The old windows, which are in the source but not in the programs, use
-[sv-ttk](https://github.com/rdbende/Sun-Valley-ttk-theme) and
-[tkinterdnd2](https://github.com/Eliav2/tkinterdnd2) (both MIT).
-
 ## Fonts
 
 - **[Atkinson Hyperlegible Next and Mono](https://www.brailleinstitute.org/freefont/)**, from the

@@ -21,8 +21,7 @@ dependencies = [
 [project.optional-dependencies]
 # The OCR engine; not needed for the tests, which replay recorded OCR results.
 ocr = ["rapidocr>=3.9", "onnxruntime>=1.20"]
-# sv-ttk and tkinterdnd2 are for the old windows (python -m label_miner.ui)
-gui = ["pywebview>=6.2", "sv-ttk>=2", "tkinterdnd2>=0.4"]
+gui = ["pywebview>=6.2"]
 dev = ["pytest>=8", "ruff>=0.6"]
 build = ["pyinstaller>=6"]
 
@@ -41,7 +40,6 @@ label_miner = ["assets/*.ico", "web/static/*", "web/static/fonts/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "tests"]
-markers = ["gui: needs a display (Tkinter windows)"]
 
 [tool.ruff]
 line-length = 110

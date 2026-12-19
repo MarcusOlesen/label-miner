@@ -107,8 +107,7 @@ class ShopResult:
 
 @dataclass
 class Record:
-    """One photo: what was read from it, the product found for it, and where
-    it is in the review."""
+    """One photo: what was read from it, and the product found for it."""
 
     path: Path
     # The label's text in reading order, as the OCR read it
@@ -132,8 +131,6 @@ class Record:
     # (left, top, right, bottom) of the photo - None when it wasn't found
     photo_turn: int = 0
     label_box: tuple[float, float, float, float] | None = None
-    # True while the record waits for (or is in) the batch review
-    review_pending: bool = False
     # The photo as edited in the review window (a PIL image), for "Læs billedet igen"
     working_image: Any = None
 
@@ -151,9 +148,8 @@ class Record:
 
     def take_reading(self, reading: "Record") -> None:
         """Replace everything that was read from the photo with a new
-        reading of it (see LabelReader.read). The photo itself and the record's
-        place in the review stay."""
-        kept = {"path", "review_pending", "working_image"}
+        reading of it (see LabelReader.read). The photo itself stays."""
+        kept = {"path", "working_image"}
         for attribute in fields(self):
             if attribute.name not in kept:
                 setattr(self, attribute.name, getattr(reading, attribute.name))

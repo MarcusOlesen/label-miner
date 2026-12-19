@@ -26,7 +26,7 @@ DEFAULTS = {
     "open_excel": False,
     # Remember the product picked for a label, and suggest it next time (see choices.py)
     "remember_choices": True,
-    # "dark", "light" or "system": as the computer is set (see theme.look)
+    # "dark", "light" or "system": as the computer is set (see web.app.Api._theme)
     "appearance": "system",
     # Which of the two new looks the window has, while both are tried out:
     # "label" ("Label" in the settings) or "native" ("Classic")

@@ -229,8 +229,8 @@ def _antal(record: Record) -> int | None:
 def pieces(records: list[Record], stk_from_antal: bool = False) -> int:
     """STK for photos of one item.
 
-    By default each photo is one piece. With stk_from_antal (a setting on
-    the start screen, off by default) each photo is as many pieces as its
+    By default each photo is one piece. With stk_from_antal (a setting,
+    off by default) each photo is as many pieces as its
     label's Antal says - for when one photo is taken per label rather than
     per piece; a label without Antal (the old design, or not read) counts
     one."""
