@@ -46,7 +46,6 @@ class ReviewWindow:
     """
 
     PANEL_WIDTH = 500  # the right side's; the photo gets the rest
-    # The webshop's "too many searches" message names this button (see shop._get_json)
     SEARCH_BUTTON_TEXT = "Søg på hjemmesiden igen"
 
     def __init__(self, app, record, standalone=False):

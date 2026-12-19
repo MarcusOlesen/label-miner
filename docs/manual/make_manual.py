@@ -222,8 +222,8 @@ def step_pages():
             505,
             [
                 "<b>Kopiér resultat</b> kopierer alle rækkerne.",
-                "<b>Excel-filen</b> ligger i samme mappe som ZIP-filen og har samme navn, fx "
-                "<i>24-9.xlsx</i>.",
+                "<b>Excel-filen</b> ligger i samme mappe som ZIP-filen. Den hedder det samme som mappen "
+                "med billederne, fx <i>24-9.xlsx</i>.",
                 "<b>Åbn Excel-filen</b>, hvis du vil se den.",
                 "<b>Læs flere billeder…</b> begynder på den næste mappe.",
             ],
@@ -448,7 +448,8 @@ def detail_pages():
                 *(
                     p(f"<font color='#2E8B3E'>✓</font>&nbsp;&nbsp;{text}")
                     for text in (
-                        "nummer, navn, ordrenummer og stand er læst",
+                        "nummer, navn, ordrenummer og stand er læst (og Antal på nye labels, når "
+                        "<i>Brug labelens Antal som STK</i> er slået til)",
                         "standen er A, B eller C",
                         "nummeret findes på hjemmesiden, og navnet passer til det",
                     )
